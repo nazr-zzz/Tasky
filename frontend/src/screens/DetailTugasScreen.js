@@ -92,7 +92,7 @@ export default function DetailTugasScreen({
 
         <Text style={styles.title}>{currentTask.title}</Text>
         {!!dosen && <Text style={styles.dosenText}>Dosen: {dosen}</Text>}
-        {!!pembuat && <Text style={styles.dosenText}>Dicatat oleh {pembuat}</Text>}
+        {!!pembuat && <Text style={styles.dosenText}>{pembuat}</Text>}
 
         {/* TENGGAT WAKTU (sesuai input) */}
         <View style={styles.dueDateCard}>
@@ -153,9 +153,7 @@ export default function DetailTugasScreen({
         <View style={styles.statusSectionCard}>
           <View style={styles.statusHeaderRow}>
             <Text style={styles.statusTitle}>Status Pengerjaan Anda</Text>
-            <View style={styles.pribadiBadge}>
-              <Text style={styles.pribadiText}>Pribadi</Text>
-            </View>
+
           </View>
 
           <View style={styles.statusToggleGroup}>
@@ -180,9 +178,7 @@ export default function DetailTugasScreen({
             </TouchableOpacity>
           </View>
 
-          <Text style={styles.statusHint}>
-            Perubahan status hanya berpengaruh pada checklist pribadi Anda.
-          </Text>
+
         </View>
 
         {/* MENU PJMK */}

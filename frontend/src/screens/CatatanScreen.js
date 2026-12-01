@@ -344,28 +344,7 @@ export default function CatatanScreen({ currentUser, activeClass }) {
       }
     >
 
-      {/* PRIVACY CARD */}
 
-      <View style={styles.privacyCard}>
-
-        <View style={styles.lockCircle}>
-          <Ionicons name="lock-closed" size={16} color="#0047BA" />
-        </View>
-
-        <View style={styles.privacyContent}>
-
-          <Text style={styles.privacyTitle}>
-            Catatan Pribadi
-          </Text>
-
-          <Text style={styles.privacyDesc}>
-            Catatan bersifat pribadi dan hanya dapat dilihat oleh pemilik akun.
-            Tidak dibagikan ke anggota kelas lainnya.
-          </Text>
-
-        </View>
-
-      </View>
 
       {/* FILTER KATEGORI */}
 

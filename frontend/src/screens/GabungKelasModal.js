@@ -190,18 +190,7 @@ export default function GabungKelasScreen({
           </TouchableOpacity>
         </View>
 
-        {/* INFO SINKRONISASI */}
-        <View style={styles.featureCard}>
-          <View style={styles.featurePill}>
-            <Text style={styles.featurePillText}>OTOMATIS</Text>
-          </View>
-          <View style={styles.featureContent}>
-            <Text style={styles.featureTitle}>Tersinkronisasi Otomatis</Text>
-            <Text style={styles.featureDesc}>
-              Setelah bergabung, Anda akan otomatis menerima semua jadwal tugas kuliah yang dicatat oleh PJMK dan dapat memantau status pengerjaan pribadi Anda.
-            </Text>
-          </View>
-        </View>
+
 
         {/* LINK BANTUAN */}
         <TouchableOpacity
