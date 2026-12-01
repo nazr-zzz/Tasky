@@ -983,9 +983,7 @@ export default function Dashboard() {
                 <View style={styles.statIconBoxBlue}>
                   <Text style={styles.statIconEmoji}>Tugas</Text>
                 </View>
-                <View style={styles.activePill}>
-                  <Text style={styles.activePillText}>Buka Solusi</Text>
-                </View>
+
               </View>
               <Text style={styles.statCardSubtitle}>Tugas Belum Selesai</Text>
               <Text style={styles.statCardBigNumber}>
@@ -1051,20 +1049,7 @@ export default function Dashboard() {
             <Text style={styles.sectionTitle}>
               Kelas Terdaftar ({classList.length})
             </Text>
-            <TouchableOpacity
-              onPress={() => {
-                if (classList.length > 0) {
-                  Alert.alert(
-                    "Kelola Kelas",
-                    "Pilih salah satu kelas di bawah untuk melihat tugas atau anggota."
-                  );
-                } else {
-                  setSubView("gabung-kelas");
-                }
-              }}
-            >
-              <Text style={styles.sectionLink}>Kelola ›</Text>
-            </TouchableOpacity>
+            
           </View>
 
           {loading ? (
@@ -1199,7 +1184,6 @@ export default function Dashboard() {
           {/* ================= SECTION TUGAS MENDATANG ================= */}
           <View style={[styles.sectionHeaderRow, { marginTop: 22 }]}>
             <Text style={styles.sectionTitle}>Tugas Mendatang</Text>
-            <Text style={styles.sortSubtitle}>Urut Deadline</Text>
           </View>
 
           {/* TABS FILTER TUGAS */}
@@ -1376,27 +1360,14 @@ export default function Dashboard() {
             })
           )}
 
-          {/* [REVISI 1] Banner online (menggantikan teks "data lokal / jaringan pulih") */}
-          <View style={styles.bottomSyncCard}>
-            <View style={styles.bottomSyncIconBox}>
-              <Ionicons name="cloud-done-outline" size={20} color="#0047BA" />
-            </View>
-            <View style={styles.bottomSyncContent}>
-              <Text style={styles.bottomSyncTitle}>Sinkronisasi Online</Text>
-              <Text style={styles.bottomSyncDesc}>
-                Tugas & progres Anda tersimpan langsung ke server. Tarik layar ke bawah untuk memuat data terbaru.
-              </Text>
-            </View>
-          </View>
+
         </ScrollView>
       )}
 
       {/* FLOATING ACTION BUTTON (FAB) KHUSUS PJMK */}
       {activeTab === "beranda" && !subView && isPjmkAnyClass ? (
         <View style={[styles.fabContainer, { bottom: bottomSpace + 12 }]}>
-          <View style={styles.fabPjmkBadge}>
-            <Text style={styles.fabPjmkBadgeText}>Khusus PJMK</Text>
-          </View>
+
           <TouchableOpacity
             style={styles.fabBtn}
             onPress={() => {

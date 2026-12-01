@@ -153,19 +153,9 @@ export default function FormTugasScreen({ task, kelas, currentUser, onBack, onTa
           showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
         >
-          <View style={styles.bannerBox}>
-            <View style={styles.bannerIconBox}>
-              <Ionicons name="notifications-outline" size={18} color="#0047BA" />
-            </View>
-            <View style={styles.bannerContent}>
-              <Text style={styles.bannerTitle}>Sinkronisasi Otomatis Anggota Kelas</Text>
-              <Text style={styles.bannerSubtitle}>
-                Tugas yang ditambahkan akan otomatis muncul di seluruh jadwal mahasiswa anggota kelas ini.
-              </Text>
-            </View>
-          </View>
 
-          <Field label="Judul Tugas *" badge="Langkah 1">
+
+          <Field label="Judul Tugas *" >
             <View style={styles.inputBox}>
               <TextInput
                 style={styles.textInput}
@@ -177,7 +167,7 @@ export default function FormTugasScreen({ task, kelas, currentUser, onBack, onTa
             </View>
           </Field>
 
-          <Field label="Mata Kuliah *" badge={namaKelasTerkunci ? "Terkunci ke Kelas" : "Langkah 2"}>
+          <Field label="Mata Kuliah *" badge={namaKelasTerkunci ? "Terkunci ke Kelas" : " "}>
             {namaKelasTerkunci ? (
               <View style={[styles.inputBox, styles.inputBoxLocked]}>
                 <Text style={styles.lockedMatkulText}>{selectedMatkul || namaKelasTerkunci}</Text>
@@ -198,7 +188,7 @@ export default function FormTugasScreen({ task, kelas, currentUser, onBack, onTa
             )}
           </Field>
 
-          <Field label="Tenggat Waktu (Deadline) *" badge="Langkah 3">
+          <Field label="Tenggat Waktu (Deadline) *">
             <View style={styles.timeRow}>
               <View style={styles.timeCol}>
                 <Text style={styles.subFieldLabel}>Tanggal</Text>

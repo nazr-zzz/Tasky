@@ -177,28 +177,13 @@ export default function DaftarTugasKelasScreen({
               <Text style={styles.memberChipText}>{jumlahAnggota} Mahasiswa ›</Text>
             </TouchableOpacity>
 
-            <TouchableOpacity
-              style={styles.infoBtn}
-              onPress={() =>
-                Alert.alert(
-                  namaKelasState,
-                  `Kode Undangan: ${kodeKelas}\nTotal Mahasiswa: ${jumlahAnggota}${
-                    semesterText ? `\n${semesterText}` : ""
-                  }`
-                )
-              }
-            >
-              <Text style={styles.infoBtnText}>ⓘ</Text>
-            </TouchableOpacity>
+            
           </View>
         </View>
 
         {/* BAR URUTAN */}
         <View style={styles.sortBar}>
-          <View style={styles.sortLeft}>
-            <Text style={styles.sortIcon}>⇅</Text>
-            <Text style={styles.sortTitle}>URUTAN TUGAS: Deadline Terdekat</Text>
-          </View>
+
           <View style={styles.activeTaskBadge}>
             <Text style={styles.activeTaskText}>⏱️ {filteredTasks.length} Tugas</Text>
           </View>
@@ -276,13 +261,10 @@ export default function DaftarTugasKelasScreen({
                 </Text>
               )}
 
-              <Text style={styles.taskDeadlineLine}>Tenggat: {deadlineText}</Text>
               {!!pembuat && <Text style={styles.taskCreatorText}>Dicatat oleh {pembuat}</Text>}
 
               <View style={styles.taskFooterRow}>
-                <Text style={styles.attachmentLink} numberOfLines={1}>
-                  {link ? "Ada tautan pengumpulan" : "Lihat detail"}
-                </Text>
+
 
                 <TouchableOpacity
                   style={[styles.statusPillBtn, isDone ? styles.statusPillDone : styles.statusPillPending]}
