@@ -1,5 +1,6 @@
 {
   "name": "tasky",
+  "private": true,
   "main": "expo-router/entry",
   "version": "1.0.0",
   "dependencies": {
@@ -8,8 +9,10 @@
     "@react-native-async-storage/async-storage": "2.2.0",
     "@react-native-community/datetimepicker": "9.2.1",
     "expo": "~58.0.26",
+    "expo-build-properties": "~58.0.12",
     "expo-clipboard": "~58.0.4",
     "expo-constants": "~58.0.14",
+    "expo-dev-client": "~58.0.22",
     "expo-device": "~58.0.5",
     "expo-font": "~58.0.11",
     "expo-glass-effect": "~58.0.5",
@@ -42,11 +45,11 @@
   },
   "scripts": {
     "start": "expo start",
-    "reset-project": "node ./scripts/reset-project.js",
-    "android": "expo start --android",
-    "ios": "expo start --ios",
+    "android": "expo run:android",
+    "ios": "expo run:ios",
     "web": "expo start --web",
-    "lint": "expo lint"
-  },
-  "private": true
+    "lint": "expo lint",
+    "build:dev": "eas build --profile development --platform android",
+    "build:apk": "eas build --profile preview --platform android"
+  }
 }

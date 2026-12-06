@@ -14,7 +14,7 @@ import {
 } from "react-native";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { StatusBar } from "expo-status-bar";
-import { useAuth } from "../context/AuthContext";
+import { useAuth, getDeviceId } from "../context/AuthContext";
 import * as Notifications from "expo-notifications";
 import * as Clipboard from "expo-clipboard";
 import { Ionicons } from "@expo/vector-icons";
@@ -49,6 +49,7 @@ import {
   BACKEND_PORT,
 } from "../services/api";
 import { sinkronPengingat } from "../services/pengingat";
+import { daftarkanPushToken, lepasPushToken } from "../services/pushToken";
 
 const DaftarTugasKelasComp: any = DaftarTugasKelasScreen;
 const DetailTugasComp: any = DetailTugasScreen;
@@ -224,7 +225,7 @@ const TABS = [
 ];
 
 export default function Dashboard() {
-   // Data user diambil dari AuthContext (bukan dari parameter route)
+  // Data user diambil dari AuthContext (bukan dari parameter route)
   const { user, logout } = useAuth() as any;
   const insets = useSafeAreaInsets();
 
@@ -306,11 +307,19 @@ export default function Dashboard() {
   const [refreshing, setRefreshing] = useState<boolean>(false);
   const [loadError, setLoadError] = useState<string>("");
 
-  // Boleh menambah tugas: PJMK Utama / Pendamping di salah satu kelas
-  const isPjmkAnyClass =
-    classList.some((c) => c.isPjmk) ||
-    currentUser.role?.includes("PJMK") ||
-    currentUser.role?.toLowerCase() === "admin";
+  // Boleh menambah tugas: hanya jika PJMK (Utama / Pendamping) di minimal satu kelas
+  const kelasPjmkList = classList.filter((c) => c.isPjmk);
+  const isPjmkAnyClass = kelasPjmkList.length > 0;
+
+  // Pengguna dengan peran sesuai kelas tertentu (bukan peran global akun)
+  const userDiKelas = (cls: any) => ({
+    ...currentUser,
+    role: cls?.role ?? "Mahasiswa",
+  });
+
+  // Kelas milik sebuah tugas (dipakai untuk detail dan edit tugas)
+  const kelasDariTugas = (t: any) =>
+    classList.find((c) => String(c.kelas_id) === String(t?.kelas_id)) ?? null;
 
   // [REVISI 2] Sudah jadi PJMK di satu kelas -> tidak boleh membuat kelas lagi
   const kelasPjmkSaya = classList.find((c) => c.isUtama || c.isPendamping);
@@ -345,10 +354,14 @@ export default function Dashboard() {
         return true;
       }
       if (subView === "form-tugas") {
-        setSubView(selectedTask ? "detail-tugas" : "daftar-tugas-kelas");
+        setSubView(selectedTask ? "detail-tugas" : selectedClass ? "daftar-tugas-kelas" : null);
         return true;
       }
-      if (subView === "detail-tugas" || subView === "anggota-kelas") {
+      if (subView === "detail-tugas") {
+        setSubView(selectedClass ? "daftar-tugas-kelas" : null);
+        return true;
+      }
+      if (subView === "anggota-kelas") {
         setSubView("daftar-tugas-kelas");
         return true;
       }
@@ -371,7 +384,7 @@ export default function Dashboard() {
         "Apakah Anda yakin ingin keluar dari akun?",
         [
           { text: "Batal", style: "cancel" },
-                    {
+          {
             text: "Keluar",
             style: "destructive",
             onPress: () => {
@@ -385,7 +398,15 @@ export default function Dashboard() {
 
     const subscription = BackHandler.addEventListener("hardwareBackPress", onBackPress);
     return () => subscription.remove();
-  }, [subView, selectedTask, ubahDeadlineVisible, kalenderVisible, statistikVisible, activeTab]);
+  }, [
+    subView,
+    selectedTask,
+    selectedClass,
+    ubahDeadlineVisible,
+    kalenderVisible,
+    statistikVisible,
+    activeTab,
+  ]);
 
   const tasksRef = useRef<any[]>([]);
   tasksRef.current = tasks;
@@ -404,19 +425,77 @@ export default function Dashboard() {
     jadwalkanPengingat();
   }, [tasks, loading, jadwalkanPengingat]);
 
+  // Daftarkan ExpoPushToken HP ini ke backend setelah login
   useEffect(() => {
-    const sub = Notifications.addNotificationResponseReceivedListener((resp) => {
-      const taskId = resp.notification.request.content.data?.taskId;
-      const target = tasksRef.current.find((t) => String(t.id) === String(taskId));
-      if (target) {
-        setSelectedTask(target);
-        setSubView("detail-tugas");
+    if (!currentUser.userId) return;
+    (async () => {
+      try {
+        const deviceId = await getDeviceId();
+        await daftarkanPushToken(currentUser.userId, deviceId);
+      } catch (e: any) {
+        // Wajar gagal di web / emulator / Expo Go / izin ditolak
+        console.log("Push token tidak didaftarkan:", e?.message);
       }
-    });
-    return () => sub.remove();
+    })();
+  }, [currentUser.userId]);
+
+  const classListRef = useRef<any[]>([]);
+  classListRef.current = classList;
+  const loadDataRef = useRef<any>(null);
+
+  // Buka detail tugas berdasarkan ID (dari halaman Notifikasi maupun push)
+  const bukaTugas = useCallback(async (taskId: any) => {
+    const cocok = (t: any) => String(t.id) === String(taskId);
+    let target = tasksRef.current.find(cocok);
+    if (!target) {
+      // Tugas baru mungkin belum termuat: ambil ulang dari server
+      const fresh = await loadDataRef.current?.();
+      target = fresh?.find(cocok);
+    }
+    if (!target) {
+      Alert.alert("Tugas tidak ditemukan", "Tugas mungkin sudah dihapus.");
+      return;
+    }
+    setSelectedClass(
+      classListRef.current.find((c) => String(c.kelas_id) === String(target.kelas_id)) ?? null
+    );
+    setSelectedTask(target);
+    setSubView("detail-tugas");
   }, []);
 
-    // Sinkronkan profil bila data user di AuthContext berubah
+  // Ketuk notifikasi (lokal maupun push dari server) -> buka layar terkait
+  const bukaDariNotifikasi = useCallback(
+    (data: any) => {
+      if (!data) return;
+      if (data.screen === "notifikasi") {
+        setActiveTab("notifikasi");
+        return;
+      }
+      if (data.taskId) bukaTugas(data.taskId);
+    },
+    [bukaTugas]
+  );
+
+  useEffect(() => {
+    const sub = Notifications.addNotificationResponseReceivedListener((resp) => {
+      bukaDariNotifikasi(resp.notification.request.content.data);
+    });
+    return () => sub.remove();
+  }, [bukaDariNotifikasi]);
+
+  // Aplikasi dibuka dari kondisi mati karena mengetuk notifikasi
+  const notifAwalDiproses = useRef(false);
+  useEffect(() => {
+    if (loading || notifAwalDiproses.current) return;
+    notifAwalDiproses.current = true;
+    Notifications.getLastNotificationResponseAsync()
+      .then((resp) => {
+        if (resp) bukaDariNotifikasi(resp.notification.request.content.data);
+      })
+      .catch(() => {});
+  }, [loading, bukaDariNotifikasi]);
+
+  // Sinkronkan profil bila data user di AuthContext berubah
   useEffect(() => {
     if (user) terapkanProfil(user);
   }, [user, terapkanProfil]);
@@ -472,7 +551,7 @@ export default function Dashboard() {
       const serverNotifs = await fetchNotifications(currentUser.userId);
       if (Array.isArray(serverNotifs)) {
         const unread = serverNotifs.filter(
-          (n: any) => n.IS_READ === 0 || n.is_read === false || !n.is_read
+          (n: any) => Number(n.IS_READ ?? n.is_read ?? 0) === 0
         ).length;
         setUnreadNotifCount(unread);
       }
@@ -480,6 +559,7 @@ export default function Dashboard() {
 
     return freshTasks;
   }, [currentUser.userId]);
+  loadDataRef.current = loadData;
 
   useEffect(() => {
     if (!currentUser.userId) return;
@@ -502,9 +582,18 @@ export default function Dashboard() {
       ) {
         setSelectedClass(fresh);
       }
-    } else if (classList.length >= 0 && subView && subView !== "buat-kelas" && subView !== "gabung-kelas") {
+    } else if (
+      classList.length >= 0 &&
+      subView &&
+      subView !== "buat-kelas" &&
+      subView !== "gabung-kelas"
+    ) {
       // kelas sudah tidak ada (dihapus / keluar)
-      if (subView === "daftar-tugas-kelas" || subView === "anggota-kelas" || subView === "detail-tugas") {
+      if (
+        subView === "daftar-tugas-kelas" ||
+        subView === "anggota-kelas" ||
+        subView === "detail-tugas"
+      ) {
         setSelectedClass(null);
         setSelectedTask(null);
         setSubView(null);
@@ -532,6 +621,7 @@ export default function Dashboard() {
 
   const handleOpenClass = (cls: any) => {
     setSelectedClass(cls);
+    setSelectedTask(null);
     setSubView("daftar-tugas-kelas");
   };
 
@@ -597,7 +687,7 @@ export default function Dashboard() {
               // FIX: api.js mewajibkan id pengguna (dikirim sebagai ?oleh=)
               await deleteTask(String(taskId), currentUser.userId);
               setTasks((prev) => prev.filter((t) => t.id !== taskId));
-              setSubView("daftar-tugas-kelas");
+              setSubView(selectedClass ? "daftar-tugas-kelas" : null);
               setSelectedTask(null);
               Alert.alert("Berhasil", "Tugas telah berhasil dihapus.");
             } catch (e: any) {
@@ -654,10 +744,11 @@ export default function Dashboard() {
     }
   };
 
-    const handleLogout = async () => {
+  const handleLogout = async () => {
     try {
       await Notifications.cancelAllScheduledNotificationsAsync();
     } catch {}
+    await lepasPushToken(); // HP ini berhenti menerima push akun lama
     // Setelah user di-null-kan, _layout.tsx otomatis mengarahkan ke halaman login
     await logout();
   };
@@ -675,7 +766,8 @@ export default function Dashboard() {
     return bungkus(
       <DaftarTugasKelasComp
         kelas={selectedClass}
-        currentUser={currentUser}
+        currentUser={userDiKelas(selectedClass)}
+        isPjmk={Boolean(selectedClass.isPjmk)}
         tasks={classTasks}
         onBack={() => setSubView(null)}
         onOpenTaskDetail={(t: any) => {
@@ -685,6 +777,7 @@ export default function Dashboard() {
         onOpenMembers={() => setSubView("anggota-kelas")}
         onAddNewTask={() => {
           setEditingTask(null);
+          setSelectedTask(null);
           setSubView("form-tugas");
         }}
         onToggleTask={(taskId: any) => {
@@ -702,7 +795,8 @@ export default function Dashboard() {
       <View style={{ flex: 1 }}>
         <DetailTugasComp
           task={selectedTask}
-          currentUser={currentUser}
+          currentUser={userDiKelas(kelasDariTugas(selectedTask) ?? selectedClass)}
+          isPjmk={Boolean(kelasDariTugas(selectedTask)?.isPjmk)}
           onBack={() => setSubView(selectedClass ? "daftar-tugas-kelas" : null)}
           onToggleStatus={(taskId: any, newStatus: string) =>
             handleToggleTaskStatus(taskId, newStatus)
@@ -718,7 +812,7 @@ export default function Dashboard() {
         <UbahDeadlineComp
           visible={ubahDeadlineVisible}
           task={selectedTask}
-          currentUser={currentUser}
+          currentUser={userDiKelas(kelasDariTugas(selectedTask) ?? selectedClass)}
           onClose={() => setUbahDeadlineVisible(false)}
           onDeadlineUpdated={handleDeadlineUpdated}
         />
@@ -733,7 +827,7 @@ export default function Dashboard() {
     return bungkus(
       <AnggotaKelasComp
         kelas={selectedClass}
-        currentUser={currentUser}
+        currentUser={userDiKelas(selectedClass)}
         onBack={() => setSubView("daftar-tugas-kelas")}
         onChanged={loadData}
       />
@@ -764,20 +858,52 @@ export default function Dashboard() {
 
   // 6. Sub-View: Form Tambah / Ubah Tugas (PJMK)
   if (subView === "form-tugas") {
+    // Edit tugas: kelas tujuan = kelas milik tugas itu.
+    // Tambah tugas: kelas yang sedang dibuka (jika dia PJMK di sana), atau kelas PJMK miliknya.
     const targetClass =
-      selectedClass ||
-      classList.find((c) => c.isPjmk) ||
-      classList[0] || {
-        kelas_id: "default",
-        name: "Kelas Utama",
-      };
+      (editingTask ? kelasDariTugas(editingTask) : null) ||
+      (selectedClass?.isPjmk ? selectedClass : null) ||
+      kelasPjmkList[0] ||
+      null;
+
+    if (!targetClass) {
+      return bungkus(
+        <View style={{ flex: 1, alignItems: "center", justifyContent: "center", padding: 24 }}>
+          <Text
+            style={{
+              fontSize: 15,
+              fontWeight: "800",
+              color: COLORS.navyText,
+              textAlign: "center",
+            }}
+          >
+            Anda belum menjadi PJMK di kelas manapun
+          </Text>
+          <TouchableOpacity
+            style={{
+              marginTop: 16,
+              backgroundColor: COLORS.primaryBlue,
+              paddingVertical: 10,
+              paddingHorizontal: 20,
+              borderRadius: 12,
+            }}
+            onPress={() => setSubView(null)}
+          >
+            <Text style={{ color: "#FFFFFF", fontWeight: "800" }}>Kembali</Text>
+          </TouchableOpacity>
+        </View>
+      );
+    }
 
     return bungkus(
       <FormTugasComp
+        key={`${targetClass.kelas_id}-${editingTask?.id ?? "baru"}`}
         task={editingTask}
         kelas={targetClass}
-        currentUser={currentUser}
-        onBack={() => setSubView(selectedTask ? "detail-tugas" : (selectedClass ? "daftar-tugas-kelas" : null))}
+        currentUser={userDiKelas(targetClass)}
+        onBack={() =>
+          setSubView(selectedTask ? "detail-tugas" : selectedClass ? "daftar-tugas-kelas" : null)
+        }
         onTaskSaved={handleTaskSaved}
       />
     );
@@ -859,13 +985,7 @@ export default function Dashboard() {
       ) : activeTab === "notifikasi" ? (
         <NotifikasiComp
           currentUser={currentUser}
-          onOpenTask={(taskId: any) => {
-            const target = tasks.find((t) => String(t.id) === String(taskId));
-            if (target) {
-              setSelectedTask(target);
-              setSubView("detail-tugas");
-            }
-          }}
+          onOpenTask={(item: any) => bukaTugas(item?.taskId ?? item)}
         />
       ) : activeTab === "profil" ? (
         <ProfilComp
@@ -981,9 +1101,8 @@ export default function Dashboard() {
             >
               <View style={styles.statHeaderRow}>
                 <View style={styles.statIconBoxBlue}>
-                  <Text style={styles.statIconEmoji}>Tugas</Text>
+                  <Ionicons name="hourglass-outline" size={18} color="#1D4ED8" />
                 </View>
-
               </View>
               <Text style={styles.statCardSubtitle}>Tugas Belum Selesai</Text>
               <Text style={styles.statCardBigNumber}>
@@ -999,7 +1118,7 @@ export default function Dashboard() {
             >
               <View style={styles.statHeaderRow}>
                 <View style={styles.statIconBoxOrange}>
-                  <Text style={styles.statIconEmoji}>Batas</Text>
+                  <Ionicons name="alarm-outline" size={18} color="#EA580C" />
                 </View>
                 {nearestLabelHari ? (
                   <View style={styles.h1Pill}>
@@ -1049,7 +1168,6 @@ export default function Dashboard() {
             <Text style={styles.sectionTitle}>
               Kelas Terdaftar ({classList.length})
             </Text>
-            
           </View>
 
           {loading ? (
@@ -1062,7 +1180,7 @@ export default function Dashboard() {
             /* EMPTY STATE MAHASISWA BARU (0 KELAS) */
             <View style={styles.emptyClassCard}>
               <View style={styles.emptyIconCircle}>
-                <Text style={styles.emptyEmoji}>KELAS</Text>
+                <Ionicons name="school-outline" size={28} color={COLORS.primaryBlue} />
               </View>
               <Text style={styles.emptyTitle}>Belum Terdaftar di Kelas Manapun</Text>
               <Text style={styles.emptyDesc}>
@@ -1262,6 +1380,8 @@ export default function Dashboard() {
                     isFinished && styles.taskCardFinished,
                   ]}
                   onPress={() => {
+                    // Set kelas sesuai tugas ini agar tombol back & peran tidak memakai kelas lama
+                    setSelectedClass(kelasDariTugas(t));
                     setSelectedTask(t);
                     setSubView("detail-tugas");
                   }}
@@ -1359,19 +1479,18 @@ export default function Dashboard() {
               );
             })
           )}
-
-
         </ScrollView>
       )}
 
       {/* FLOATING ACTION BUTTON (FAB) KHUSUS PJMK */}
       {activeTab === "beranda" && !subView && isPjmkAnyClass ? (
         <View style={[styles.fabContainer, { bottom: bottomSpace + 12 }]}>
-
           <TouchableOpacity
             style={styles.fabBtn}
             onPress={() => {
               setEditingTask(null);
+              setSelectedTask(null);
+              setSelectedClass(null); // buang kelas lama; kelas tujuan dipilih di blok form-tugas
               setSubView("form-tugas");
             }}
             activeOpacity={0.85}
@@ -1564,6 +1683,7 @@ export default function Dashboard() {
         tasks={unfinishedTasks}
         onClose={() => setPendingTasksModalVisible(false)}
         onOpenTask={(t: any) => {
+          setSelectedClass(kelasDariTugas(t));
           setSelectedTask(t);
           setSubView("detail-tugas");
         }}
@@ -1578,6 +1698,7 @@ export default function Dashboard() {
         task={nearestTask}
         onClose={() => setNearestDeadlineModalVisible(false)}
         onOpenTask={(t: any) => {
+          setSelectedClass(kelasDariTugas(t));
           setSelectedTask(t);
           setSubView("detail-tugas");
         }}
@@ -1826,17 +1947,17 @@ const styles = StyleSheet.create({
     marginBottom: 6,
   },
   statIconBoxBlue: {
-    width: 26,
-    height: 26,
-    borderRadius: 8,
+    width: 34,
+    height: 34,
+    borderRadius: 10,
     backgroundColor: "#DBEAFE",
     alignItems: "center",
     justifyContent: "center",
   },
   statIconBoxOrange: {
-    width: 26,
-    height: 26,
-    borderRadius: 8,
+    width: 34,
+    height: 34,
+    borderRadius: 10,
     backgroundColor: "#FED7AA",
     alignItems: "center",
     justifyContent: "center",

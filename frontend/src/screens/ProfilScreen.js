@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import {
   View,
   Text,
@@ -13,7 +13,7 @@ import {
   Platform,
 } from "react-native";
 import * as ImagePicker from "expo-image-picker";
-import { updateProfile } from "../services/api";
+import { updateProfile, getPjmkStatus } from "../services/api";
 
 const Row = ({ label, value }) => (
   <View style={styles.row}>
@@ -43,6 +43,24 @@ export default function ProfilScreen({
   const [saving, setSaving] = useState(false);
 
   const initial = (currentUser?.nama || "?").charAt(0).toUpperCase();
+
+  // Peran diambil dari server: PJMK di kelas mana
+  const [pjmk, setPjmk] = useState(null);
+
+  useEffect(() => {
+    if (!currentUser?.userId) return;
+    let aktif = true;
+    getPjmkStatus(currentUser.userId)
+      .then((data) => {
+        if (aktif && data) setPjmk(data.sudah_pjmk ? data : null);
+      })
+      .catch(() => {});
+    return () => {
+      aktif = false;
+    };
+  }, [currentUser?.userId, serverStatus]);
+
+  const peran = pjmk ? `${pjmk.peran} - ${pjmk.nama_kelas}` : "Mahasiswa";
 
   const handleOpenEdit = () => {
     setNamaInput(currentUser?.nama || "");
@@ -155,7 +173,7 @@ export default function ProfilScreen({
         </View>
 
         <Text style={styles.name}>{currentUser?.nama || "-"}</Text>
-        <Text style={styles.roleText}>{currentUser?.role || "Mahasiswa"}</Text>
+        <Text style={styles.roleText}>{peran}</Text>
 
         {/* TOMBOL EDIT PROFIL */}
         <TouchableOpacity
@@ -176,7 +194,7 @@ export default function ProfilScreen({
           label="Semester"
           value={currentUser?.semester ? `Semester ${currentUser.semester}` : "Semester 1"}
         />
-        <Row label="Peran Akun" value={currentUser?.role || "Mahasiswa"} />
+        <Row label="Peran Akun" value={peran} />
       </View>
 
       {/* KONEKSI SERVER */}

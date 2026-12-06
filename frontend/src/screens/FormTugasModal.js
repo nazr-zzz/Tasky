@@ -88,10 +88,17 @@ export default function FormTugasScreen({ task, kelas, currentUser, onBack, onTa
       Alert.alert("Perhatian", "Deadline tidak boleh di waktu yang sudah lewat.");
       return;
     }
-    if (!kelas?.kelas_id) {
-      Alert.alert("Kelas Tidak Ditemukan", "Pilih kelas terlebih dahulu sebelum menambah tugas.");
-      return;
-    }
+    if (!kelas?.kelas_id || kelas.kelas_id === "default") {
+  Alert.alert("Kelas Tidak Ditemukan", "Pilih kelas terlebih dahulu sebelum menambah tugas.");
+  return;
+}
+if (!kelas.isPjmk) {
+  Alert.alert(
+    "Tidak Diizinkan",
+    `Anda bukan PJMK di kelas "${namaKelasTerkunci}". Hanya PJMK kelas ini yang dapat menambah atau mengubah tugas.`
+  );
+  return;
+}
     if (!currentUser?.userId) {
       Alert.alert("Sesi Berakhir", "Silakan login ulang.");
       return;
@@ -340,13 +347,16 @@ export default function FormTugasScreen({ task, kelas, currentUser, onBack, onTa
 }
 
 function Field({ label, badge, children }) {
+  const adaBadge = typeof badge === "string" && badge.trim().length > 0;
   return (
     <View style={{ marginBottom: 6 }}>
       <View style={styles.stepHeaderRow}>
         <Text style={styles.fieldLabel}>{label}</Text>
-        <View style={styles.stepBadge}>
-          <Text style={styles.stepBadgeText}>{badge}</Text>
-        </View>
+        {adaBadge && (
+          <View style={styles.stepBadge}>
+            <Text style={styles.stepBadgeText}>{badge}</Text>
+          </View>
+        )}
       </View>
       {children}
     </View>

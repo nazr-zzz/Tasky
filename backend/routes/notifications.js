@@ -1,3 +1,4 @@
+import { kirimPushKeUser } from "../services/pushService.js";
 import { Router } from "express";
 import { randomUUID } from "node:crypto";
 import { pool } from "../db.js";
@@ -61,6 +62,89 @@ async function generateH1Notifications(userId) {
 // GET /api/notifications: Ambil daftar notifikasi untuk user
 // Lengkap dengan data mata kuliah dan judul tugas terkait dari tabel TASK
 // =========================================================================
+
+// POST /api/notifications/token : simpan ExpoPushToken milik perangkat user
+router.post("/token", async (req, res) => {
+  const { userId, expoPushToken, deviceId } = req.body;
+
+  if (!userId) {
+    return res.status(400).json({ pesan: "userId wajib diisi" });
+  }
+  if (
+    !expoPushToken ||
+    !/^(Expo|Exponent)PushToken\[.+\]$/.test(expoPushToken)
+  ) {
+    return res.status(400).json({ pesan: "push token tidak valid" });
+  }
+
+  try {
+    const [u] = await pool.query(`SELECT USER_ID FROM user WHERE USER_ID = ? LIMIT 1`, [userId]);
+    if (u.length === 0) {
+      return res.status(404).json({ pesan: "pengguna tidak ditemukan" });
+    }
+
+    // Satu token = satu perangkat. Jika HP dipakai akun lain, token pindah pemilik.
+    await pool.query(
+      `INSERT INTO push_tokens (user_id, expo_push_token, device_id)
+       VALUES (?, ?, ?)
+       ON DUPLICATE KEY UPDATE
+         user_id = VALUES(user_id),
+         device_id = VALUES(device_id),
+         diperbarui_pada = CURRENT_TIMESTAMP`,
+      [userId, expoPushToken, deviceId || null]
+    );
+
+    res.status(201).json({ pesan: "push token tersimpan" });
+  } catch (e) {
+    console.error("Gagal menyimpan push token:", e);
+    res.status(500).json({ pesan: "Gagal menyimpan push token", error: e.message });
+  }
+});
+
+// DELETE /api/notifications/token : lepas token saat logout
+router.delete("/token", async (req, res) => {
+  const { expoPushToken } = req.body || {};
+  if (!expoPushToken) {
+    return res.status(400).json({ pesan: "expoPushToken wajib diisi" });
+  }
+  try {
+    await pool.query(`DELETE FROM push_tokens WHERE expo_push_token = ?`, [expoPushToken]);
+    res.json({ pesan: "push token dihapus" });
+  } catch (e) {
+    console.error("Gagal menghapus push token:", e);
+    res.status(500).json({ pesan: "Gagal menghapus push token", error: e.message });
+  }
+});
+
+// POST /api/notifications/test : kirim notifikasi uji ke semua perangkat user
+router.post("/test", async (req, res) => {
+  const { userId } = req.body;
+  if (!userId) {
+    return res.status(400).json({ pesan: "userId wajib diisi" });
+  }
+
+  try {
+    const [rows] = await pool.query(
+      `SELECT COUNT(*) AS jumlah FROM push_tokens WHERE user_id = ?`,
+      [userId]
+    );
+    if (rows[0].jumlah === 0) {
+      return res.status(404).json({ pesan: "perangkat belum mendaftarkan push token" });
+    }
+
+    const hasil = await kirimPushKeUser([userId], {
+      title: "Tasky",
+      body: "Push notification berhasil. Pengingat tugas siap dikirim.",
+      data: { screen: "notifikasi" },
+    });
+
+    res.json({ pesan: "notifikasi dikirim", ...hasil });
+  } catch (e) {
+    console.error("Gagal mengirim notifikasi uji:", e);
+    res.status(500).json({ pesan: "Gagal mengirim notifikasi uji", error: e.message });
+  }
+});
+
 router.get("/", async (req, res) => {
   const { userId } = req.query;
 

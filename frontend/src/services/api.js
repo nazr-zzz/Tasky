@@ -27,6 +27,13 @@ export function getBaseUrl() {
     return customBaseUrl;
   }
 
+  // Alamat backend dari file .env / eas.json (EXPO_PUBLIC_API_URL).
+  // Wajib diisi untuk APK karena tidak ada hostUri.
+  const envUrl = process.env.EXPO_PUBLIC_API_URL;
+  if (envUrl && Platform.OS !== "web") {
+    return envUrl.replace(/\/+$/, "");
+  }
+
   // 1. Web Browser
   if (Platform.OS === "web") {
     if (
@@ -93,6 +100,23 @@ export async function fetchWithTimeout(
 
     throw error;
   }
+}
+
+// Helper fetch JSON generik: apiFetchJson("/path", { method, body })
+export async function apiFetchJson(path, { method = "GET", body, headers } = {}) {
+  const response = await fetchWithTimeout(`${getBaseUrl()}${path}`, {
+    method,
+    headers: { "Content-Type": "application/json", ...(headers || {}) },
+    body: body !== undefined ? JSON.stringify(body) : undefined,
+  });
+  let data = {};
+  try {
+    data = await response.json();
+  } catch {}
+  if (!response.ok) {
+    throw new Error(data?.pesan || "Request gagal");
+  }
+  return data;
 }
 
 // Membaca JSON dengan aman: tidak error jika respons kosong / bukan JSON

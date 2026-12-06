@@ -1,4 +1,5 @@
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
+import { DateTimePickerAndroid } from "@react-native-community/datetimepicker";
 import {
   View,
   Text,
@@ -11,6 +12,12 @@ import {
   ActivityIndicator,
 } from "react-native";
 import { createTask, updateTask } from "../services/api";
+
+// Ubah tanggal menjadi format "2026-12-10 23:59"
+const formatTanggal = (d) => {
+  const p = (n) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
+};
 
 export default function TambahTugasModal({
   visible,
@@ -28,6 +35,29 @@ export default function TambahTugasModal({
   const [deskripsi, setDeskripsi] = useState(editingTask?.description || "");
   const [lampiran, setLampiran] = useState(editingTask?.attachment || "PDF / Dokumen");
   const [loading, setLoading] = useState(false);
+
+  // Isi ulang form setiap modal dibuka
+  useEffect(() => {
+    if (!visible) return;
+    setJudulTugas(editingTask?.title || "");
+    setMataKuliah(editingTask?.subject || currentClass?.nama_kelas || "");
+    setDeadline(editingTask?.deadline || "");
+    setDeskripsi(editingTask?.description || "");
+    setLampiran(editingTask?.attachment || "PDF / Dokumen");
+  }, [visible, editingTask?.id]);
+
+   // Buka pemilih tanggal, lalu pemilih jam
+  const pilihDeadline = (mode = "date", value = new Date()) => {
+    DateTimePickerAndroid.open({
+      value,
+      mode,
+      is24Hour: true,
+      onValueChange: (event, date) => {
+        if (mode === "date") pilihDeadline("time", date);
+        else setDeadline(formatTanggal(date));
+      },
+    });
+  };
 
   const handleSave = async () => {
     if (!judulTugas.trim() || !mataKuliah.trim() || !deadline.trim()) {
@@ -111,13 +141,14 @@ export default function TambahTugasModal({
             />
 
             <Text style={styles.label}>Tenggat Waktu (Deadline)</Text>
-            <TextInput
-              style={styles.input}
-              placeholder="Contoh: Besok, 23:59 WIB atau 2026-11-10 23:59"
-              placeholderTextColor="#98A2B3"
-              value={deadline}
-              onChangeText={setDeadline}
-            />
+            <TouchableOpacity
+              style={[styles.input, styles.dateInput]}
+              onPress={() => pilihDeadline()}
+            >
+              <Text style={deadline ? styles.dateText : styles.datePlaceholder}>
+                {deadline || "Pilih tanggal dan jam"}
+              </Text>
+            </TouchableOpacity>
 
             <Text style={styles.label}>Jenis Lampiran / Pengumpulan</Text>
             <View style={styles.attachmentOptions}>
@@ -231,6 +262,17 @@ const styles = StyleSheet.create({
     fontSize: 13,
     color: "#102A36",
     backgroundColor: "#F8FAFC",
+  },
+  dateInput: {
+    justifyContent: "center",
+  },
+  dateText: {
+    fontSize: 13,
+    color: "#102A36",
+  },
+  datePlaceholder: {
+    fontSize: 13,
+    color: "#98A2B3",
   },
   textArea: {
     height: 75,

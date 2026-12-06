@@ -76,7 +76,6 @@ export async function pastikanIzin() {
         name: "Pengingat Tugas",
         importance: Notifications.AndroidImportance.HIGH,
         vibrationPattern: [0, 250, 250, 250],
-        sound: "default",
       });
       channelAktif = CHANNEL_ID;
     } catch (e) {

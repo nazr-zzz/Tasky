@@ -1,3 +1,4 @@
+import { notifikasiKelas } from "../services/notifikasiKelas.js";
 import { Router } from "express";
 import { randomUUID } from "node:crypto";
 import { pool } from "../db.js";
@@ -324,25 +325,16 @@ router.post("/", async (req, res) => {
       ]
     );
 
-    try {
-      const [members] = await pool.query(
-        `SELECT USER_ID FROM ANGGOTA_KELAS WHERE KELAS_ID = ?`,
-        [kelas_id]
-      );
-      const pesan = `Tugas baru di ${mata_kuliah.trim()}: "${judul_tugas.trim()}" (Deadline: ${formatIndonesianDeadline(deadlineDate)})`;
-
-      for (const m of members) {
-        if (m.USER_ID !== dibuat_oleh) {
-          await pool.query(
-            `INSERT INTO NOTIFICATION (NOTIF_ID, TASK_ID, USER_ID, JENIS, PESAN, WAKTU_KIRIM, IS_READ)
-             VALUES (?, ?, ?, ?, ?, NOW(), 0)`,
-            [randomUUID(), finalTaskId, m.USER_ID, "tugas baru", pesan]
-          );
-        }
-      }
-    } catch (notifErr) {
-      console.warn("Pemberitahuan tugas baru gagal dikirim:", notifErr.message);
-    }
+    // Notifikasi ke semua mahasiswa di kelas ini (kecuali PJMK pembuat).
+    // Tanpa await supaya respons cepat; .catch supaya gagal notifikasi tidak menggagalkan penyimpanan.
+    notifikasiKelas({
+      kelasId: kelas_id,
+      taskId: finalTaskId,
+      pelakuId: dibuat_oleh,
+      jenis: "tugas baru",
+      judulPush: `Tugas baru: ${mata_kuliah.trim()}`,
+      pesan: `Tugas baru di ${mata_kuliah.trim()}: "${judul_tugas.trim()}" (Deadline: ${formatIndonesianDeadline(deadlineDate)})`,
+    }).catch((e) => console.error("Notifikasi tugas baru gagal:", e));
 
     res.status(201).json({
       task_id: finalTaskId,
@@ -372,7 +364,7 @@ router.post("/", async (req, res) => {
 router.put("/:id", async (req, res) => {
   const {
     diubah_oleh, judul_tugas, mata_kuliah, deadline, deskripsi,
-    dosen, modul, poin_kunci, link_pengumpulan,
+    dosen, modul, poin_kunci, link_pengumpulan, alasan,
   } = req.body;
 
   if (!diubah_oleh) {
@@ -380,6 +372,7 @@ router.put("/:id", async (req, res) => {
   }
 
   try {
+    // Data lama (diambil SEBELUM UPDATE untuk dibandingkan)
     const [rows] = await pool.query(`SELECT * FROM TASK WHERE TASK_ID = ? LIMIT 1`, [req.params.id]);
     if (rows.length === 0) {
       return res.status(404).json({ pesan: "Data task tidak ditemukan" });
@@ -438,27 +431,20 @@ router.put("/:id", async (req, res) => {
       ]
     );
 
-    if (deadlineBerubah) {
-      try {
-        const [members] = await pool.query(
-          `SELECT USER_ID FROM ANGGOTA_KELAS WHERE KELAS_ID = ?`,
-          [lama.KELAS_ID]
-        );
-        const pesan = `Deadline tugas "${judulBaru}" (${mkBaru}) diubah menjadi ${formatIndonesianDeadline(deadlineBaru)}`;
+    // Notifikasi ke semua mahasiswa di kelas ini (kecuali PJMK yang mengubah).
+    // Deadline berubah -> "perubahan deadline", selain itu -> "tugas diedit".
+    const alasanBersih = alasan ? String(alasan).trim() : "";
 
-        for (const m of members) {
-          if (m.USER_ID !== diubah_oleh) {
-            await pool.query(
-              `INSERT INTO NOTIFICATION (NOTIF_ID, TASK_ID, USER_ID, JENIS, PESAN, WAKTU_KIRIM, IS_READ)
-               VALUES (?, ?, ?, ?, ?, NOW(), 0)`,
-              [randomUUID(), req.params.id, m.USER_ID, "perubahan deadline", pesan]
-            );
-          }
-        }
-      } catch (notifErr) {
-        console.warn("Pemberitahuan perubahan deadline gagal dikirim:", notifErr.message);
-      }
-    }
+    notifikasiKelas({
+      kelasId: lama.KELAS_ID,
+      taskId: req.params.id,
+      pelakuId: diubah_oleh,
+      jenis: deadlineBerubah ? "perubahan deadline" : "tugas diedit",
+      judulPush: deadlineBerubah ? "Deadline Diubah PJMK" : "Tugas Diperbarui PJMK",
+      pesan: deadlineBerubah
+        ? `Deadline tugas "${judulBaru}" (${mkBaru}) diubah menjadi ${formatIndonesianDeadline(deadlineBaru)}${alasanBersih ? `. Alasan: ${alasanBersih}` : ""}`
+        : `Tugas "${judulBaru}" (${mkBaru}) telah diperbarui oleh PJMK`,
+    }).catch((e) => console.error("Notifikasi edit tugas gagal:", e));
 
     res.json({
       pesan: "Tugas berhasil diperbarui",
@@ -515,7 +501,7 @@ router.post("/:id/status", async (req, res) => {
       );
     } else {
       await pool.query(
-        `INSERT INTO STATUS_TUGAS (TASK_ID, USER_ID, STATUS, UPDATED_AT) VALUES (?, ?, ?, NOW())`,
+        `INSERT INTO STATUS_TUGAS (STATUS_ID, TASK_ID, USER_ID, STATUS, UPDATED_AT) VALUES (UUID(), ?, ?, ?, NOW())`,
         [req.params.id, user_id, statusBersih]
       );
     }
