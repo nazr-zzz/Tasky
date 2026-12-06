@@ -55,7 +55,8 @@ export default function DaftarTugasKelasScreen({
   const [editModalVisible, setEditModalVisible] = useState(false);
   const [inputNamaBaru, setInputNamaBaru] = useState(namaKelas);
   const [savingNama, setSavingNama] = useState(false);
- useEffect(() => {
+
+  useEffect(() => {
     setNamaKelasState(namaKelas);
   }, [namaKelas]);
 
@@ -173,19 +174,16 @@ export default function DaftarTugasKelasScreen({
             <TouchableOpacity style={styles.memberChip} onPress={onOpenMembers} activeOpacity={0.8}>
               <Text style={styles.memberChipText}>{jumlahAnggota} Mahasiswa ›</Text>
             </TouchableOpacity>
-
-
           </View>
         </View>
 
         {/* BAR URUTAN */}
         <View style={styles.sortBar}>
-
-          <View style={styles.activeTaskBadge}>
-           <View style={[styles.activeTaskBadge, { flexDirection: "row", alignItems: "center" }]}>
-  <Ionicons name="time-outline" size={13} color="#1D4ED8" style={{ marginRight: 4 }} />
-  <Text style={styles.activeTaskText}>{filteredTasks.length} Tugas</Text>
-</View>
+          <View
+            style={[styles.activeTaskBadge, { flexDirection: "row", alignItems: "center" }]}
+          >
+            <Ionicons name="time-outline" size={13} color="#1D4ED8" style={{ marginRight: 4 }} />
+            <Text style={styles.activeTaskText}>{filteredTasks.length} Tugas</Text>
           </View>
         </View>
 
@@ -264,8 +262,6 @@ export default function DaftarTugasKelasScreen({
               {!!pembuat && <Text style={styles.taskCreatorText}>Dicatat oleh {pembuat}</Text>}
 
               <View style={styles.taskFooterRow}>
-
-
                 <TouchableOpacity
                   style={[styles.statusPillBtn, isDone ? styles.statusPillDone : styles.statusPillPending]}
                   onPress={() => onToggleTask(task.id)}
