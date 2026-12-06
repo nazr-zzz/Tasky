@@ -9,3 +9,5 @@ backend/serviceAccountKey.json
 *firebase-adminsdk*.json
 .env
 backend/.env
+
+frontend/google-services.json
