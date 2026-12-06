@@ -42,6 +42,11 @@ function normalisasiTipe(raw) {
   if (s.includes("tugas baru") || s.includes("tugas_baru") || s.includes("new_task")) {
     return "tugas_baru";
   }
+
+  if (s.includes("hapus")) {
+    return "tugas_dihapus";
+  }
+
   // BARU: tugas diedit (harus sebelum pengecekan "ubah")
   if (s.includes("diedit") || s.includes("edit")) {
     return "tugas_diedit";
@@ -69,6 +74,7 @@ const TIPE_META = {
   deadline_h1:      { label: "PENGINGAT DEADLINE",           icon: "alarm-outline",         color: "#DC2626", bg: "#FEE2E2" },
   deadline_changed: { label: "PERUBAHAN DEADLINE DARI PJMK", icon: "calendar-outline",      color: "#1D4ED8", bg: "#EFF6FF" },
   info:             { label: "INFORMASI",                    icon: "information-circle-outline", color: "#64748B", bg: "#F1F5F9" },
+  tugas_dihapus:    { label: "TUGAS DIHAPUS PJMK",           icon: "trash-outline",         color: "#DC2626", bg: "#FEE2E2" },
 };
 
 const adalahBenar = (v) =>
@@ -254,11 +260,11 @@ export default function NotifikasiScreen({ currentUser, onOpenTask, onPengingatC
                   <Text
                     style={[
                       styles.typeLabel,
-                      item.type === "deadline_h1"
-                        ? styles.typeRed
-                        : item.type === "deadline_changed" || item.type === "tugas_diedit"
-                        ? styles.typeBlue
-                        : styles.typeGrey,
+                     item.type === "deadline_h1" || item.type === "tugas_dihapus"
+                      ? styles.typeRed
+                     : item.type === "deadline_changed" || item.type === "tugas_diedit"
+                     ? styles.typeBlue
+                     : styles.typeGrey,
                     ]}
                     numberOfLines={1}
                   >

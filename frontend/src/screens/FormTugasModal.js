@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useState, useCallback } from "react";
 import {
   View,
   Text,
@@ -15,7 +15,8 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import DateTimePicker, { DateTimePickerAndroid } from "@react-native-community/datetimepicker";
 import { Ionicons } from "@expo/vector-icons";
 import ScreenHeader from "../components/BackButton";
-import { createTask, updateTask } from "../services/api";
+import PilihanDosenPertemuan from "../components/PilihanDosenPertemuan";
+import { createTask, updateTask, fetchOpsiTugas } from "../services/api";
 import { pick, parsePoin, getTaskDeadlineDate, formatTanggal, formatJam } from "../utils/deadline";
 
 function defaultDeadline() {
@@ -27,27 +28,47 @@ function defaultDeadline() {
 
 export default function FormTugasScreen({ task, kelas, currentUser, onBack, onTaskSaved }) {
   const isEditing = Boolean(task?.id);
-
   const deadlineAwal = getTaskDeadlineDate(task);
 
   const namaKelasTerkunci = kelas?.name || kelas?.nama_kelas || "";
   const matkulDefault =
-    task?.subject && task.subject !== "-"
-      ? task.subject
-      : namaKelasTerkunci;
+    task?.subject && task.subject !== "-" ? task.subject : namaKelasTerkunci;
 
-  const [judulTugas, setJudulTugas] = useState(task?.title && task.title !== "-" ? task.title : "");
+  const [judulTugas, setJudulTugas] = useState(
+    task?.title && task.title !== "-" ? task.title : ""
+  );
   const [selectedMatkul, setSelectedMatkul] = useState(matkulDefault);
-  const [dosen, setDosen] = useState(pick(task, "dosen", "DOSEN") || "");
-  const [modul, setModul] = useState(pick(task, "modul", "MODUL") || "");
+
+  // Dosen dan pertemuan dipilih dari dropdown (bukan diketik).
+  // Saat edit, nilai awal diambil dari data tugas.
+  const [pilihan, setPilihan] = useState(() => {
+    const dosenId = pick(task, "dosenId", "dosen_id", "DOSEN_ID") || null;
+    const pertemuanAwal = Number(pick(task, "pertemuan", "PERTEMUAN"));
+    return {
+      dosenId,
+      dosenNama: dosenId ? pick(task, "dosen", "DOSEN") || "" : "",
+      pertemuan: Number.isInteger(pertemuanAwal) && pertemuanAwal > 0 ? pertemuanAwal : null,
+    };
+  });
+
+  // Harus stabil (useCallback) supaya dropdown tidak memuat ulang terus-menerus
+  const fetchOpsi = useCallback(
+    (kelasId, taskId) => fetchOpsiTugas(kelasId, currentUser?.userId, taskId),
+    [currentUser?.userId]
+  );
+
   const [deadline, setDeadline] = useState(deadlineAwal || defaultDeadline());
   const [deadlineTouched, setDeadlineTouched] = useState(false);
-  const [deskripsi, setDeskripsi] = useState(pick(task, "description", "deskripsi", "DESKRIPSI") || "");
+  const [deskripsi, setDeskripsi] = useState(
+    pick(task, "description", "deskripsi", "DESKRIPSI") || ""
+  );
   const [poinKunci, setPoinKunci] = useState(() => {
     const p = parsePoin(pick(task, "poinKunci", "poin_kunci", "POIN_KUNCI_LIST", "POIN_KUNCI"));
     return p.length ? p : [""];
   });
-  const [link, setLink] = useState(pick(task, "linkPengumpulan", "link_pengumpulan", "LINK_PENGUMPULAN") || "");
+  const [link, setLink] = useState(
+    pick(task, "linkPengumpulan", "link_pengumpulan", "LINK_PENGUMPULAN") || ""
+  );
   const [loading, setLoading] = useState(false);
 
   // ---------- Date & time picker ----------
@@ -89,18 +110,31 @@ export default function FormTugasScreen({ task, kelas, currentUser, onBack, onTa
       return;
     }
     if (!kelas?.kelas_id || kelas.kelas_id === "default") {
-  Alert.alert("Kelas Tidak Ditemukan", "Pilih kelas terlebih dahulu sebelum menambah tugas.");
-  return;
-}
-if (!kelas.isPjmk) {
-  Alert.alert(
-    "Tidak Diizinkan",
-    `Anda bukan PJMK di kelas "${namaKelasTerkunci}". Hanya PJMK kelas ini yang dapat menambah atau mengubah tugas.`
-  );
-  return;
-}
+      Alert.alert("Kelas Tidak Ditemukan", "Pilih kelas terlebih dahulu sebelum menambah tugas.");
+      return;
+    }
+    if (!kelas.isPjmk) {
+      Alert.alert(
+        "Tidak Diizinkan",
+        `Anda bukan PJMK di kelas "${namaKelasTerkunci}". Hanya PJMK kelas ini yang dapat menambah atau mengubah tugas.`
+      );
+      return;
+    }
     if (!currentUser?.userId) {
       Alert.alert("Sesi Berakhir", "Silakan login ulang.");
+      return;
+    }
+
+    // Tambah tugas: dosen dan pertemuan wajib.
+    // Edit tugas: boleh dikosongkan keduanya (data lama dipertahankan), tapi tidak boleh terisi setengah.
+    const adaDosen = Boolean(pilihan.dosenId);
+    const adaPertemuan = Boolean(pilihan.pertemuan);
+    if (!isEditing && (!adaDosen || !adaPertemuan)) {
+      Alert.alert("Perhatian", "Dosen pengampu dan pertemuan wajib dipilih.");
+      return;
+    }
+    if (isEditing && adaDosen !== adaPertemuan) {
+      Alert.alert("Perhatian", "Pilih dosen pengampu dan pertemuan secara lengkap.");
       return;
     }
 
@@ -116,14 +150,17 @@ if (!kelas.isPjmk) {
         diubah_oleh: currentUser.userId,
         judul_tugas: judulTugas.trim(),
         mata_kuliah: selectedMatkul.trim(),
-        dosen: dosen.trim(),
-        modul: modul.trim(),
         deskripsi: deskripsi.trim(),
         poin_kunci: poinKunci.map((p) => p.trim()).filter(Boolean),
         link_pengumpulan: linkBersih,
       };
 
-      // Deadline dikirim sebagai ISO agar sama persis dengan yang dipilih
+      // Kirim id dosen dan nomor pertemuan; teks DOSEN dan MODUL diisi otomatis oleh server
+      if (adaDosen && adaPertemuan) {
+        payload.dosen_id = pilihan.dosenId;
+        payload.pertemuan = pilihan.pertemuan;
+      }
+
       if (!isEditing || deadlineTouched || deadlineAwal) {
         payload.deadline = deadline.toISOString();
       }
@@ -140,6 +177,7 @@ if (!kelas.isPjmk) {
       if (onTaskSaved) await onTaskSaved(res);
       if (onBack) onBack();
     } catch (e) {
+      // Pesan dari server (mis. batas 2 mata kuliah per dosen) tampil apa adanya
       Alert.alert("Gagal Menyimpan Tugas", e?.message || "Tidak dapat terhubung ke server.");
     } finally {
       setLoading(false);
@@ -154,15 +192,16 @@ if (!kelas.isPjmk) {
         initial={currentUser?.nama || "?"}
       />
 
-      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
+      <KeyboardAvoidingView
+        style={{ flex: 1 }}
+        behavior={Platform.OS === "ios" ? "padding" : undefined}
+      >
         <ScrollView
           contentContainerStyle={styles.container}
           showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
         >
-
-
-          <Field label="Judul Tugas *" >
+          <Field label="Judul Tugas *">
             <View style={styles.inputBox}>
               <TextInput
                 style={styles.textInput}
@@ -211,8 +250,16 @@ if (!kelas.isPjmk) {
                     />
                   </View>
                 ) : (
-                  <TouchableOpacity style={styles.pickerBtn} onPress={() => openAndroidPicker("date")}>
-                    <Ionicons name="calendar-outline" size={16} color="#0047BA" style={{ marginRight: 6 }} />
+                  <TouchableOpacity
+                    style={styles.pickerBtn}
+                    onPress={() => openAndroidPicker("date")}
+                  >
+                    <Ionicons
+                      name="calendar-outline"
+                      size={16}
+                      color="#0047BA"
+                      style={{ marginRight: 6 }}
+                    />
                     <Text style={styles.pickerText}>{formatTanggal(deadline)}</Text>
                   </TouchableOpacity>
                 )}
@@ -232,8 +279,16 @@ if (!kelas.isPjmk) {
                     />
                   </View>
                 ) : (
-                  <TouchableOpacity style={styles.pickerBtn} onPress={() => openAndroidPicker("time")}>
-                    <Ionicons name="time-outline" size={16} color="#0047BA" style={{ marginRight: 6 }} />
+                  <TouchableOpacity
+                    style={styles.pickerBtn}
+                    onPress={() => openAndroidPicker("time")}
+                  >
+                    <Ionicons
+                      name="time-outline"
+                      size={16}
+                      color="#0047BA"
+                      style={{ marginRight: 6 }}
+                    />
                     <Text style={styles.pickerText}>{formatJam(deadline)}</Text>
                   </TouchableOpacity>
                 )}
@@ -241,29 +296,14 @@ if (!kelas.isPjmk) {
             </View>
           </Field>
 
-          <Field label="Dosen Pengampu" badge="Opsional">
-            <View style={styles.inputBox}>
-              <TextInput
-                style={styles.textInput}
-                placeholder="Contoh: Dr. Aris Munandar, M.Kom"
-                placeholderTextColor="#94A3B8"
-                value={dosen}
-                onChangeText={setDosen}
-              />
-            </View>
-          </Field>
-
-          <Field label="Modul / Pertemuan" badge="Opsional">
-            <View style={styles.inputBox}>
-              <TextInput
-                style={styles.textInput}
-                placeholder="Contoh: Modul 4 / Pertemuan 7"
-                placeholderTextColor="#94A3B8"
-                value={modul}
-                onChangeText={setModul}
-              />
-            </View>
-          </Field>
+          {/* Dropdown Dosen Pengampu dan Modul / Pertemuan */}
+          <PilihanDosenPertemuan
+            kelasId={kelas?.kelas_id}
+            taskId={isEditing ? String(task.id) : undefined}
+            value={pilihan}
+            onChange={setPilihan}
+            fetchOpsi={fetchOpsi}
+          />
 
           <Field label="Deskripsi & Petunjuk Pengerjaan" badge="Opsional">
             <View style={[styles.inputBox, styles.textAreaBox]}>
@@ -366,29 +406,6 @@ function Field({ label, badge, children }) {
 const styles = StyleSheet.create({
   safeArea: { flex: 1, backgroundColor: "#F8FAFC" },
   container: { paddingHorizontal: 18, paddingTop: 16, paddingBottom: 40 },
-  bannerBox: {
-    flexDirection: "row",
-    backgroundColor: "#EFF6FF",
-    borderRadius: 16,
-    padding: 14,
-    borderWidth: 1,
-    borderColor: "#BFDBFE",
-    marginBottom: 20,
-    alignItems: "flex-start",
-  },
-  bannerIconBox: {
-    width: 36,
-    height: 36,
-    borderRadius: 10,
-    backgroundColor: "#DBEAFE",
-    alignItems: "center",
-    justifyContent: "center",
-    marginRight: 10,
-  },
-  bannerIcon: { fontSize: 18 },
-  bannerContent: { flex: 1 },
-  bannerTitle: { fontSize: 12, fontWeight: "800", color: "#1E40AF", marginBottom: 2 },
-  bannerSubtitle: { fontSize: 11, color: "#3B82F6", lineHeight: 16 },
   stepHeaderRow: {
     flexDirection: "row",
     justifyContent: "space-between",
@@ -397,7 +414,12 @@ const styles = StyleSheet.create({
     marginTop: 4,
   },
   fieldLabel: { fontSize: 12, fontWeight: "800", color: "#102A36", flex: 1 },
-  stepBadge: { backgroundColor: "#F1F5F9", paddingVertical: 2, paddingHorizontal: 8, borderRadius: 6 },
+  stepBadge: {
+    backgroundColor: "#F1F5F9",
+    paddingVertical: 2,
+    paddingHorizontal: 8,
+    borderRadius: 6,
+  },
   stepBadgeText: { fontSize: 10, fontWeight: "700", color: "#64748B" },
   inputBox: {
     flexDirection: "row",
@@ -415,24 +437,14 @@ const styles = StyleSheet.create({
     borderColor: "#BFDBFE",
     justifyContent: "space-between",
   },
-  lockedMatkulText: {
-    fontSize: 13,
-    fontWeight: "700",
-    color: "#1E40AF",
-    flex: 1,
-  },
+  lockedMatkulText: { fontSize: 13, fontWeight: "700", color: "#1E40AF", flex: 1 },
   lockedBadge: {
     backgroundColor: "#DBEAFE",
     paddingVertical: 3,
     paddingHorizontal: 8,
     borderRadius: 6,
   },
-  lockedBadgeText: {
-    fontSize: 10,
-    fontWeight: "800",
-    color: "#1D4ED8",
-  },
-  inputIcon: { fontSize: 14, marginRight: 8 },
+  lockedBadgeText: { fontSize: 10, fontWeight: "800", color: "#1D4ED8" },
   textInput: { flex: 1, fontSize: 13, color: "#102A36" },
   timeRow: { flexDirection: "row", gap: 10, marginBottom: 6 },
   timeCol: { flex: 1 },

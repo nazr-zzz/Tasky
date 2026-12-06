@@ -209,7 +209,12 @@ function mapTask(t: any) {
     deadline: formatDeadline(deadlineRaw),
     deadlineRaw: deadlineRaw ? String(deadlineRaw) : "",
     countdown: hitungCountdown(deadlineRaw),
-    dosen: t.DOSEN ?? t.dosen ?? "Dosen Pengampu",
+        dosen: t.DOSEN ?? t.dosen ?? "",
+    dosenId: t.DOSEN_ID ?? t.dosen_id ?? null,
+    modul: t.MODUL ?? t.modul ?? "",
+    pertemuan: t.PERTEMUAN ?? t.pertemuan ?? null,
+    poinKunci: t.POIN_KUNCI_LIST ?? t.poin_kunci ?? [],
+    linkPengumpulan: t.LINK_PENGUMPULAN ?? t.link_pengumpulan ?? "",
     description: t.DESKRIPSI ?? t.deskripsi ?? "",
     creator: `Dicatat oleh PJMK (${t.NAMA_PEMBUAT ?? t.DIBUAT_OLEH ?? t.dibuat_oleh ?? "Admin"})`,
     status: statusServer === "selesai" ? "Selesai" : "Belum Dikerjakan",
@@ -802,8 +807,8 @@ export default function Dashboard() {
             handleToggleTaskStatus(taskId, newStatus)
           }
           onOpenUbahDeadline={() => setUbahDeadlineVisible(true)}
-          onOpenEditTask={(taskToEdit: any) => {
-            setEditingTask(taskToEdit);
+         onOpenEditTask={(taskToEdit: any) => {
+            setEditingTask(taskToEdit ?? selectedTask);
             setSubView("form-tugas");
           }}
           onDeleteTask={(taskId: any) => handleDeleteTask(taskId)}

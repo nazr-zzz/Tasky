@@ -7,6 +7,17 @@ import { apiFetchJson } from "./api";
 
 const TOKEN_KEY = "tasky_expo_push_token";
 
+// Supaya notifikasi tetap tampil sebagai banner walau aplikasi sedang dibuka
+Notifications.setNotificationHandler({
+  handleNotification: async () => ({
+    shouldShowAlert: true,
+    shouldShowBanner: true,
+    shouldShowList: true,
+    shouldPlaySound: true,
+    shouldSetBadge: false,
+  }),
+});
+
 // Channel Android untuk push dari server (id "default" dipakai backend)
 async function siapkanChannel() {
   if (Platform.OS !== "android") return;
@@ -14,6 +25,9 @@ async function siapkanChannel() {
     name: "Notifikasi Tasky",
     importance: Notifications.AndroidImportance.MAX,
     vibrationPattern: [0, 250, 250, 250],
+    lightColor: "#073B82",
+    sound: "default",
+    lockscreenVisibility: Notifications.AndroidNotificationVisibility.PUBLIC,
   });
 }
 

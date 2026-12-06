@@ -119,6 +119,8 @@ export async function apiFetchJson(path, { method = "GET", body, headers } = {})
   return data;
 }
 
+
+
 // Membaca JSON dengan aman: tidak error jika respons kosong / bukan JSON
 async function parseJson(response) {
   try {
@@ -599,6 +601,28 @@ export async function fetchTaskStats(userId) {
 
   if (!response.ok) {
     throw new Error(data.pesan || "Gagal mengambil statistik tugas");
+  }
+
+  return data;
+}
+
+export async function fetchOpsiTugas(kelasId, userId, excludeTaskId) {
+  const baseUrl = getBaseUrl();
+
+  if (!kelasId || !userId) {
+    throw new Error("Data kelas atau sesi login tidak ditemukan.");
+  }
+
+  const params = new URLSearchParams({ userId: String(userId) });
+  if (excludeTaskId) params.append("excludeTaskId", String(excludeTaskId));
+
+  const response = await fetchWithTimeout(
+    `${baseUrl}/tasks/opsi/${encodeURIComponent(kelasId)}?${params.toString()}`
+  );
+  const data = await parseJson(response);
+
+  if (!response.ok) {
+    throw new Error(data.pesan || "Gagal mengambil pilihan dosen dan pertemuan");
   }
 
   return data;
