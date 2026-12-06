@@ -11,3 +11,5 @@ backend/serviceAccountKey.json
 backend/.env
 
 frontend/google-services.json
+.env
+node_modules/

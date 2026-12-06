@@ -1,4 +1,10 @@
 import { notifikasiKelas } from "../services/notifikasiKelas.js";
+import {
+  ambilOpsiTugas,
+  validasiDosenDanPertemuan,
+  pesanDariErrorDb,
+  ValidasiError,
+} from "../services/tugasValidasi.js";
 import { Router } from "express";
 import { randomUUID } from "node:crypto";
 import { pool } from "../db.js";
@@ -133,7 +139,40 @@ function tambahFormatTask(r) {
   };
 }
 
-const KOLOM_DETAIL = `t.DOSEN, t.MODUL, t.POIN_KUNCI, t.LINK_PENGUMPULAN`;
+// [BARU] DOSEN_ID dan PERTEMUAN ikut dikirim ke aplikasi (dipakai layar Edit Tugas)
+const KOLOM_DETAIL = `t.DOSEN, t.DOSEN_ID, t.MODUL, t.PERTEMUAN, t.POIN_KUNCI, t.LINK_PENGUMPULAN`;
+
+// =========================================================================
+// [BARU] GET /tasks/opsi/:kelasId?userId=...&excludeTaskId=...
+// Pilihan dosen pengampu + pertemuan 1-16 untuk form Tambah/Edit Tugas.
+// excludeTaskId diisi saat EDIT (id tugas yang sedang diedit).
+// Harus berada SEBELUM route "/:id".
+// =========================================================================
+router.get("/opsi/:kelasId", async (req, res) => {
+  const { userId, excludeTaskId } = req.query;
+
+  if (!userId) {
+    return res.status(400).json({ pesan: "userId wajib diisi" });
+  }
+
+  try {
+    const peran = await getPeran(req.params.kelasId, userId);
+    if (!isPjmk(peran)) {
+      return res.status(403).json({
+        pesan: "Hanya PJMK Utama atau PJMK Pendamping yang dapat mengakses pilihan ini.",
+      });
+    }
+
+    const data = await ambilOpsiTugas(pool, req.params.kelasId, excludeTaskId || "");
+    res.json(data);
+  } catch (e) {
+    if (e instanceof ValidasiError) {
+      return res.status(e.status).json({ pesan: e.message });
+    }
+    console.error("Gagal mengambil opsi tugas:", e);
+    res.status(500).json({ pesan: "Gagal mengambil pilihan dosen dan pertemuan", error: e.message });
+  }
+});
 
 // =========================================================================
 // GET /tasks/stats?userId=...
@@ -270,16 +309,24 @@ router.get("/:id", async (req, res) => {
 
 // =========================================================================
 // POST /tasks  -> tambah tugas (hanya PJMK kelas tsb)
+// [UBAH] body sekarang memakai dosen_id dan pertemuan (angka 1-16),
+//        bukan teks dosen dan modul. Teks DOSEN dan MODUL diisi otomatis server.
 // =========================================================================
 router.post("/", async (req, res) => {
   const {
     task_id, kelas_id, dibuat_oleh, judul_tugas, mata_kuliah, deadline, deskripsi,
-    dosen, modul, poin_kunci, link_pengumpulan,
+    dosen_id, pertemuan, poin_kunci, link_pengumpulan,
   } = req.body;
 
   if (!judul_tugas || !mata_kuliah || !deadline || !kelas_id || !dibuat_oleh) {
     return res.status(400).json({
       pesan: "kelas_id, dibuat_oleh, judul_tugas, mata_kuliah, dan deadline wajib diisi",
+    });
+  }
+
+  if (!dosen_id || pertemuan === undefined || pertemuan === null || pertemuan === "") {
+    return res.status(400).json({
+      pesan: "Dosen pengampu dan pertemuan wajib dipilih.",
     });
   }
 
@@ -292,11 +339,10 @@ router.post("/", async (req, res) => {
 
   const finalTaskId = task_id || randomUUID();
   const deskripsiBersih = teksAtauNull(deskripsi) ?? null;
-  const dosenBersih = teksAtauNull(dosen) ?? null;
-  const modulBersih = teksAtauNull(modul) ?? null;
   const linkBersih = teksAtauNull(link_pengumpulan) ?? null;
   const poinBersih = normalisasiPoin(poin_kunci) ?? null;
 
+  let conn;
   try {
     const peran = await getPeran(kelas_id, dibuat_oleh);
     if (!isPjmk(peran)) {
@@ -305,11 +351,21 @@ router.post("/", async (req, res) => {
       });
     }
 
-    await pool.query(
+    conn = await pool.getConnection();
+    await conn.beginTransaction();
+
+    // [BARU] validasi dosen (maks 2 mata kuliah berbeda) dan pertemuan (tidak boleh kembar)
+    const v = await validasiDosenDanPertemuan(conn, {
+      kelasId: kelas_id,
+      dosenId: dosen_id,
+      pertemuan,
+    });
+
+    await conn.query(
       `INSERT INTO TASK
          (TASK_ID, KELAS_ID, DIBUAT_OLEH, JUDUL_TUGAS, MATA_KULIAH, DEADLINE, DESKRIPSI,
-          DOSEN, MODUL, POIN_KUNCI, LINK_PENGUMPULAN)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          DOSEN, DOSEN_ID, MODUL, PERTEMUAN, POIN_KUNCI, LINK_PENGUMPULAN)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         finalTaskId,
         kelas_id,
@@ -318,12 +374,16 @@ router.post("/", async (req, res) => {
         mata_kuliah.trim(),
         deadlineDate,
         deskripsiBersih,
-        dosenBersih,
-        modulBersih,
+        v.DOSEN,
+        v.DOSEN_ID,
+        v.MODUL,
+        v.PERTEMUAN,
         poinBersih,
         linkBersih,
       ]
     );
+
+    await conn.commit();
 
     // Notifikasi ke semua mahasiswa di kelas ini (kecuali PJMK pembuat).
     // Tanpa await supaya respons cepat; .catch supaya gagal notifikasi tidak menggagalkan penyimpanan.
@@ -344,33 +404,53 @@ router.post("/", async (req, res) => {
       deadline: deadlineDate.toISOString(),
       deadline_formatted: formatIndonesianDeadline(deadlineDate),
       deskripsi: deskripsiBersih,
-      dosen: dosenBersih,
-      modul: modulBersih,
+      dosen: v.DOSEN,
+      dosen_id: v.DOSEN_ID,
+      modul: v.MODUL,
+      pertemuan: v.PERTEMUAN,
       poin_kunci: poinBersih ? JSON.parse(poinBersih) : [],
       link_pengumpulan: linkBersih,
     });
   } catch (e) {
+    if (conn) {
+      try {
+        await conn.rollback();
+      } catch {
+        // abaikan
+      }
+    }
+
+    const err = pesanDariErrorDb(e);
+    if (err instanceof ValidasiError) {
+      return res.status(err.status).json({ pesan: err.message });
+    }
     if (e.code === "ER_DUP_ENTRY") {
       return res.status(409).json({ pesan: "Tugas dengan ID tersebut sudah ada." });
     }
     console.error("Gagal menambahkan task:", e);
     res.status(500).json({ pesan: "Gagal menambahkan task", error: e.message });
+  } finally {
+    if (conn) conn.release();
   }
 });
 
 // =========================================================================
 // PUT /tasks/:id  -> ubah tugas / ubah deadline (hanya PJMK kelas tsb)
+// [UBAH] body boleh membawa dosen_id dan/atau pertemuan.
+//        Kalau keduanya tidak dikirim, dosen dan pertemuan lama dipertahankan
+//        (jadi tugas lama yang belum punya DOSEN_ID tetap bisa diedit biasa).
 // =========================================================================
 router.put("/:id", async (req, res) => {
   const {
     diubah_oleh, judul_tugas, mata_kuliah, deadline, deskripsi,
-    dosen, modul, poin_kunci, link_pengumpulan, alasan,
+    dosen_id, pertemuan, poin_kunci, link_pengumpulan, alasan,
   } = req.body;
 
   if (!diubah_oleh) {
     return res.status(400).json({ pesan: "diubah_oleh wajib diisi" });
   }
 
+  let conn;
   try {
     // Data lama (diambil SEBELUM UPDATE untuk dibandingkan)
     const [rows] = await pool.query(`SELECT * FROM TASK WHERE TASK_ID = ? LIMIT 1`, [req.params.id]);
@@ -412,24 +492,48 @@ router.put("/:id", async (req, res) => {
 
     // Field opsional: undefined = pertahankan, "" = kosongkan
     const deskBaru = deskripsi !== undefined ? teksAtauNull(deskripsi) : lama.DESKRIPSI;
-    const dosenBaru = dosen !== undefined ? teksAtauNull(dosen) : lama.DOSEN;
-    const modulBaru = modul !== undefined ? teksAtauNull(modul) : lama.MODUL;
     const linkBaru = link_pengumpulan !== undefined ? teksAtauNull(link_pengumpulan) : lama.LINK_PENGUMPULAN;
     const poinNorm = normalisasiPoin(poin_kunci);
     const poinBaru = poinNorm !== undefined ? poinNorm : lama.POIN_KUNCI;
 
-    await pool.query(
+    conn = await pool.getConnection();
+    await conn.beginTransaction();
+
+    // [BARU] dosen dan pertemuan: hanya divalidasi kalau dikirim dari aplikasi
+    let dosenBaru = lama.DOSEN;
+    let dosenIdBaru = lama.DOSEN_ID;
+    let modulBaru = lama.MODUL;
+    let pertemuanBaru = lama.PERTEMUAN;
+
+    if (dosen_id !== undefined || pertemuan !== undefined) {
+      const v = await validasiDosenDanPertemuan(conn, {
+        kelasId: lama.KELAS_ID,
+        dosenId: dosen_id !== undefined ? dosen_id : lama.DOSEN_ID,
+        pertemuan: pertemuan !== undefined ? pertemuan : lama.PERTEMUAN,
+        excludeTaskId: req.params.id, // tugas ini sendiri tidak dihitung bentrok
+      });
+      dosenBaru = v.DOSEN;
+      dosenIdBaru = v.DOSEN_ID;
+      modulBaru = v.MODUL;
+      pertemuanBaru = v.PERTEMUAN;
+    }
+
+    await conn.query(
       `UPDATE TASK
        SET JUDUL_TUGAS = ?, MATA_KULIAH = ?, DEADLINE = ?, DESKRIPSI = ?,
-           DOSEN = ?, MODUL = ?, POIN_KUNCI = ?, LINK_PENGUMPULAN = ?,
+           DOSEN = ?, DOSEN_ID = ?, MODUL = ?, PERTEMUAN = ?,
+           POIN_KUNCI = ?, LINK_PENGUMPULAN = ?,
            DIUBAH_OLEH = ?, UPDATED_AT = NOW()
        WHERE TASK_ID = ?`,
       [
         judulBaru, mkBaru, deadlineBaru, deskBaru,
-        dosenBaru, modulBaru, poinBaru, linkBaru,
+        dosenBaru, dosenIdBaru, modulBaru, pertemuanBaru,
+        poinBaru, linkBaru,
         diubah_oleh, req.params.id,
       ]
     );
+
+    await conn.commit();
 
     // Notifikasi ke semua mahasiswa di kelas ini (kecuali PJMK yang mengubah).
     // Deadline berubah -> "perubahan deadline", selain itu -> "tugas diedit".
@@ -455,14 +559,30 @@ router.put("/:id", async (req, res) => {
       deadline_formatted: formatIndonesianDeadline(deadlineBaru),
       deskripsi: deskBaru,
       dosen: dosenBaru,
+      dosen_id: dosenIdBaru,
       modul: modulBaru,
+      pertemuan: pertemuanBaru,
       poin_kunci: poinBaru ? JSON.parse(poinBaru) : [],
       link_pengumpulan: linkBaru,
       deadline_berubah: deadlineBerubah,
     });
   } catch (e) {
+    if (conn) {
+      try {
+        await conn.rollback();
+      } catch {
+        // abaikan
+      }
+    }
+
+    const err = pesanDariErrorDb(e);
+    if (err instanceof ValidasiError) {
+      return res.status(err.status).json({ pesan: err.message });
+    }
     console.error("Gagal memperbarui task:", e);
     res.status(500).json({ pesan: "Gagal memperbarui task", error: e.message });
+  } finally {
+    if (conn) conn.release();
   }
 });
 
@@ -520,6 +640,8 @@ router.post("/:id/status", async (req, res) => {
 
 // =========================================================================
 // DELETE /tasks/:id?oleh=<userId>
+// (tidak berubah; setelah tugas dihapus, jatah dosen dan nomor pertemuan
+//  otomatis kembali tersedia karena dihitung langsung dari tabel task)
 // =========================================================================
 router.delete("/:id", async (req, res) => {
   const oleh = req.query.oleh;
@@ -530,12 +652,17 @@ router.delete("/:id", async (req, res) => {
 
   let conn;
   try {
-    const [rows] = await pool.query(`SELECT KELAS_ID FROM TASK WHERE TASK_ID = ? LIMIT 1`, [req.params.id]);
+    // Ambil data tugas SEBELUM dihapus (untuk isi notifikasi)
+    const [rows] = await pool.query(
+      `SELECT KELAS_ID, JUDUL_TUGAS, MATA_KULIAH FROM TASK WHERE TASK_ID = ? LIMIT 1`,
+      [req.params.id]
+    );
     if (rows.length === 0) {
       return res.status(404).json({ pesan: "Data task tidak ditemukan" });
     }
+    const tugas = rows[0];
 
-    const peran = await getPeran(rows[0].KELAS_ID, oleh);
+    const peran = await getPeran(tugas.KELAS_ID, oleh);
     if (!isPjmk(peran)) {
       return res.status(403).json({
         pesan: "Hanya PJMK Utama atau PJMK Pendamping yang dapat menghapus tugas.",
@@ -550,6 +677,16 @@ router.delete("/:id", async (req, res) => {
     await conn.query(`DELETE FROM TASK WHERE TASK_ID = ?`, [req.params.id]);
 
     await conn.commit();
+
+    // Notifikasi ke anggota kelas SETELAH tugas terhapus (taskId null)
+    notifikasiKelas({
+      kelasId: tugas.KELAS_ID,
+      taskId: null,
+      pelakuId: oleh,
+      jenis: "tugas dihapus",
+      judulPush: "Tugas Dihapus PJMK",
+      pesan: `Tugas "${tugas.JUDUL_TUGAS}" (${tugas.MATA_KULIAH}) telah dihapus oleh PJMK`,
+    }).catch((e) => console.error("Notifikasi hapus tugas gagal:", e));
 
     res.json({ pesan: "Tugas berhasil dihapus" });
   } catch (e) {
