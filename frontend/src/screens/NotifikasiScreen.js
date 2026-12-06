@@ -42,12 +42,23 @@ function normalisasiTipe(raw) {
   if (s.includes("tugas baru") || s.includes("tugas_baru") || s.includes("new_task")) {
     return "tugas_baru";
   }
+
+  if (s.includes("hapus")) {
+    return "tugas_dihapus";
+  }
+
+  // BARU: tugas diedit (harus sebelum pengecekan "ubah")
+  if (s.includes("diedit") || s.includes("edit")) {
+    return "tugas_diedit";
+  }
   if (s.includes("ubah") || s.includes("change") || s.includes("perubahan")) {
     return "deadline_changed";
   }
   if (
     s.includes("h-1") ||
     s.includes("h1") ||
+    s.includes("h-2") ||
+    s.includes("h2") ||
     s.includes("remind") ||
     s.includes("ingat") ||
     s.includes("deadline")
@@ -58,10 +69,12 @@ function normalisasiTipe(raw) {
 }
 
 const TIPE_META = {
-  tugas_baru: { label: "TUGAS BARU DARI PJMK", icon: "TUGAS", bg: "#EFF6FF" },
-  deadline_h1: { label: "PENGINGAT DEADLINE", icon: "DEADLINE", bg: "#FEE2E2" },
-  deadline_changed: { label: "PERUBAHAN DEADLINE DARI PJMK", icon: "JADWAL", bg: "#EFF6FF" },
-  info: { label: "INFORMASI", icon: "INFO", bg: "#F1F5F9" },
+  tugas_baru:       { label: "TUGAS BARU DARI PJMK",         icon: "document-text-outline", color: "#1D4ED8", bg: "#EFF6FF" },
+  tugas_diedit:     { label: "TUGAS DIPERBARUI PJMK",        icon: "create-outline",        color: "#1D4ED8", bg: "#EFF6FF" },
+  deadline_h1:      { label: "PENGINGAT DEADLINE",           icon: "alarm-outline",         color: "#DC2626", bg: "#FEE2E2" },
+  deadline_changed: { label: "PERUBAHAN DEADLINE DARI PJMK", icon: "calendar-outline",      color: "#1D4ED8", bg: "#EFF6FF" },
+  info:             { label: "INFORMASI",                    icon: "information-circle-outline", color: "#64748B", bg: "#F1F5F9" },
+  tugas_dihapus:    { label: "TUGAS DIHAPUS PJMK",           icon: "trash-outline",         color: "#DC2626", bg: "#FEE2E2" },
 };
 
 const adalahBenar = (v) =>
@@ -91,6 +104,7 @@ function mapNotif(n) {
     reason: n.ALASAN ?? n.alasan,
     icon: meta.icon,
     iconBg: meta.bg,
+    iconColor: meta.color,
   };
 }
 
@@ -146,6 +160,7 @@ export default function NotifikasiScreen({ currentUser, onOpenTask, onPengingatC
 
   // Buka tugas terkait; tandai notifikasi dibaca di server bila masih baru
   const handleOpenTask = async (item) => {
+    const punyaTugas = item.taskId !== undefined && item.taskId !== null;
     if (item.isUnread) {
       try {
         const ok = await markNotificationRead(item.id);
@@ -158,7 +173,13 @@ export default function NotifikasiScreen({ currentUser, onOpenTask, onPengingatC
         // Gagal menandai dibaca tidak menghalangi membuka tugas
       }
     }
-    if (onOpenTask) onOpenTask(item);
+    if (!punyaTugas) {
+      Alert.alert("Info", "Notifikasi ini tidak terhubung ke tugas.");
+    } else if (onOpenTask) {
+      onOpenTask(item);
+    } else {
+      Alert.alert("Info", "Fungsi buka tugas (onOpenTask) belum dikirim dari file induk.");
+    }
   };
 
   const unreadCount = notifications.filter((n) => n.isUnread).length;
@@ -184,9 +205,19 @@ export default function NotifikasiScreen({ currentUser, onOpenTask, onPengingatC
         </View>
 
         {unreadCount > 0 && (
-          <TouchableOpacity onPress={handleMarkAllRead} disabled={markingAll}>
+          <TouchableOpacity
+            onPress={handleMarkAllRead}
+            disabled={markingAll}
+            style={{ flexDirection: "row", alignItems: "center" }}
+          >
+            <Ionicons
+              name="checkmark-done-outline"
+              size={15}
+              color="#073B82"
+              style={[{ marginRight: 4 }, markingAll && { opacity: 0.5 }]}
+            />
             <Text style={[styles.markReadBtn, markingAll && { opacity: 0.5 }]}>
-              ✓ Tandai Semua Dibaca
+              Tandai Semua Dibaca
             </Text>
           </TouchableOpacity>
         )}
@@ -213,13 +244,15 @@ export default function NotifikasiScreen({ currentUser, onOpenTask, onPengingatC
         </View>
       ) : (
         notifications.map((item) => (
-          <View
+          <TouchableOpacity
             key={String(item.id)}
             style={[styles.notifCard, item.isUnread && styles.notifCardUnread]}
+            onPress={() => handleOpenTask(item)}
+            activeOpacity={0.8}
           >
             <View style={styles.notifTopRow}>
               <View style={[styles.iconContainer, { backgroundColor: item.iconBg }]}>
-                <Text style={styles.iconStyle}>{item.icon}</Text>
+                <Ionicons name={item.icon} size={20} color={item.iconColor} />
               </View>
 
               <View style={styles.metaCol}>
@@ -227,11 +260,11 @@ export default function NotifikasiScreen({ currentUser, onOpenTask, onPengingatC
                   <Text
                     style={[
                       styles.typeLabel,
-                      item.type === "deadline_h1"
-                        ? styles.typeRed
-                        : item.type === "deadline_changed"
-                        ? styles.typeBlue
-                        : styles.typeGrey,
+                     item.type === "deadline_h1" || item.type === "tugas_dihapus"
+                      ? styles.typeRed
+                     : item.type === "deadline_changed" || item.type === "tugas_diedit"
+                     ? styles.typeBlue
+                     : styles.typeGrey,
                     ]}
                     numberOfLines={1}
                   >
@@ -265,32 +298,21 @@ export default function NotifikasiScreen({ currentUser, onOpenTask, onPengingatC
                   </View>
                 ) : null}
 
-                {/* TOMBOL AKSI (HANYA JIKA TERKAIT TUGAS) */}
-                {item.taskId !== undefined && (item.type === "deadline_h1" || item.type === "tugas_baru") && (
+                {/* TOMBOL AKSI (UNTUK SEMUA NOTIFIKASI YANG TERKAIT TUGAS) */}
+                {item.taskId !== undefined && item.taskId !== null && (
                   <TouchableOpacity
                     style={styles.openTaskBtn}
                     onPress={() => handleOpenTask(item)}
                     activeOpacity={0.8}
                   >
-                    <Text style={styles.openTaskBtnText}>
-                      {item.type === "tugas_baru" ? "Buka Tugas Baru" : "Buka Tugas"}
-                    </Text>
-                  </TouchableOpacity>
-                )}
-
-                {item.taskId !== undefined && item.type === "deadline_changed" && (
-                  <TouchableOpacity
-                    style={styles.scheduleLink}
-                    onPress={() => handleOpenTask(item)}
-                  >
-                    <Text style={styles.scheduleLinkText}>Cek Detail Tugas & Jadwal</Text>
+                    <Text style={styles.openTaskBtnText}>Buka Tugas</Text>
                   </TouchableOpacity>
                 )}
               </View>
 
               {item.isUnread && <View style={styles.unreadDot} />}
             </View>
-          </View>
+          </TouchableOpacity>
         ))
       )}
 
@@ -405,6 +427,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     marginRight: 10,
+    flexShrink: 0,
   },
   iconStyle: {
     fontSize: 18,

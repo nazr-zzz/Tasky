@@ -1,5 +1,7 @@
 import "./env.js"; // HARUS paling atas
 import app from "./app.js";
+import { mulaiPengingat } from "./services/pengingat.js";
+mulaiPengingat();
 
 const PORT = process.env.PORT || 3000;
 

@@ -16,6 +16,7 @@ import {
   checkSession,
   requestPasswordReset,
 } from "../services/auth";
+import { lepasPushToken } from "../services/pushToken";
 
 const AuthContext = createContext({});
 export const useAuth = () => useContext(AuthContext);
@@ -24,7 +25,8 @@ const KEY = "tasky_user";
 const DEVICE_KEY = "tasky_device_id";
 const CHECK_MS = 15000; // cek sesi ke server tiap 15 detik
 
-// ID unik per HP, dibuat sekali lalu disimpan
+// ID unik per HP, dibuat sekali lalu disimpan.
+// Sudah di-export, jadi bisa dipakai juga oleh PengaturanPengingat.js
 export async function getDeviceId() {
   let id = await AsyncStorage.getItem(DEVICE_KEY);
   if (!id) {
@@ -183,6 +185,9 @@ export function AuthProvider({ children }) {
 
   const logout = useCallback(async () => {
     const u = userRef.current;
+    // Lepas token push lebih dulu agar HP ini berhenti menerima notifikasi akun lama.
+    // lepasPushToken menangani error sendiri, jadi tidak menghalangi logout.
+    await lepasPushToken();
     try {
       if (u?.userId) {
         const deviceId = await getDeviceId();

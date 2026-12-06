@@ -3,8 +3,20 @@ import { ActivityIndicator, View } from "react-native";
 import { Stack, useRouter, useSegments } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { SafeAreaProvider } from "react-native-safe-area-context";
+import * as Notifications from "expo-notifications";
 import BackButton from "../components/BackButton";
 import { AuthProvider, useAuth } from "../context/AuthContext";
+
+// Tampilkan notifikasi (banner, daftar, suara) juga saat aplikasi sedang dibuka.
+// Harus di luar komponen agar terpasang sekali saat file dimuat.
+Notifications.setNotificationHandler({
+  handleNotification: async () => ({
+    shouldShowBanner: true,
+    shouldShowList: true,
+    shouldPlaySound: true,
+    shouldSetBadge: false,
+  }),
+});
 
 // Halaman yang boleh dibuka tanpa login
 const PUBLIC_ROUTES = ["splash", "index", "register", "lupa-password"];

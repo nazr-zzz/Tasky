@@ -18,6 +18,8 @@ import {
   pastikanIzin,
   kirimNotifikasiUji,
 } from "../services/pengingat";
+import { daftarkanPushToken, kirimPushUji } from "../services/pushToken";
+import { getDeviceId } from "../context/AuthContext";
 
 const pad = (n) => String(n).padStart(2, "0");
 
@@ -87,6 +89,20 @@ export default function PengaturanPengingat({ userId, onChanged }) {
       }
     } catch (e) {
       Alert.alert("Gagal", e?.message || "Notifikasi uji tidak dapat dijadwalkan.");
+    }
+  };
+
+  // Uji push dari server: daftar token -> backend kirim lewat Expo Push Service (FCM)
+  const ujiPushServer = async () => {
+    try {
+      await daftarkanPushToken(userId, await getDeviceId());
+      await kirimPushUji(userId);
+      Alert.alert(
+        "Push dikirim dari server",
+        "Minimalkan aplikasi. Notifikasi akan muncul di tray HP dalam beberapa detik."
+      );
+    } catch (e) {
+      Alert.alert("Push gagal", e?.message || "Push notification tidak dapat dikirim.");
     }
   };
 
@@ -169,6 +185,10 @@ export default function PengaturanPengingat({ userId, onChanged }) {
 
             <TouchableOpacity style={styles.ujiBtn} onPress={uji}>
               <Text style={styles.ujiBtnText}>Kirim notifikasi uji (5 detik)</Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity style={styles.ujiBtn} onPress={ujiPushServer}>
+              <Text style={styles.ujiBtnText}>Uji push dari server</Text>
             </TouchableOpacity>
 
             <Text style={styles.hint}>

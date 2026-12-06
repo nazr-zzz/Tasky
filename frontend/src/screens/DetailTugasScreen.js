@@ -32,7 +32,9 @@ export default function DetailTugasScreen({
 
   // Semua data berasal dari input PJMK saat membuat tugas
   const dosen = pick(currentTask, "dosen", "DOSEN");
-  const modul = pick(currentTask, "modul", "MODUL");
+    const pertemuanNo = pick(currentTask, "pertemuan", "PERTEMUAN");
+  const modul =
+    pick(currentTask, "modul", "MODUL") || (pertemuanNo ? `Pertemuan ${pertemuanNo}` : "");
   const deskripsi = pick(currentTask, "description", "deskripsi", "DESKRIPSI");
   const poinKunci = parsePoin(
     pick(currentTask, "poinKunci", "poin_kunci", "POIN_KUNCI_LIST", "POIN_KUNCI")

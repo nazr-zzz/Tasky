@@ -1,4 +1,5 @@
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
+import { Ionicons } from "@expo/vector-icons";
 import {
   View,
   Text,
@@ -44,16 +45,9 @@ export default function DaftarTugasKelasScreen({
 }) {
   const [selectedMatkul, setSelectedMatkul] = useState("Semua Matkul");
 
-  const isPJMK =
-    isPjmk ??
-    (String(kelas?.role || "").toLowerCase().includes("pjmk") ||
-      String(kelas?.role || "").toLowerCase().includes("wakil") ||
-      Boolean(kelas?.isPjmk));
-
-  const isPJMKUtama =
-    kelas?.isUtama ??
-    (String(kelas?.role || "").toLowerCase().includes("utama") ||
-      String(kelas?.dibuat_oleh) === String(currentUser?.userId));
+  // Peran HANYA dari data kelas ini, bukan dari peran global akun
+  const isPJMK = typeof isPjmk === "boolean" ? isPjmk : Boolean(kelas?.isPjmk);
+  const isPJMKUtama = isPJMK && Boolean(kelas?.isUtama);
 
   const currentClass = kelas || {};
   const namaKelas = currentClass.name || currentClass.nama_kelas || "Kelas";
@@ -61,6 +55,10 @@ export default function DaftarTugasKelasScreen({
   const [editModalVisible, setEditModalVisible] = useState(false);
   const [inputNamaBaru, setInputNamaBaru] = useState(namaKelas);
   const [savingNama, setSavingNama] = useState(false);
+
+  useEffect(() => {
+    setNamaKelasState(namaKelas);
+  }, [namaKelas]);
 
   const kodeKelas = currentClass.code || currentClass.kode_kelas || "-";
   const jumlahAnggota = currentClass.members ?? currentClass.jumlah_anggota ?? 0;
@@ -176,16 +174,16 @@ export default function DaftarTugasKelasScreen({
             <TouchableOpacity style={styles.memberChip} onPress={onOpenMembers} activeOpacity={0.8}>
               <Text style={styles.memberChipText}>{jumlahAnggota} Mahasiswa ›</Text>
             </TouchableOpacity>
-
-            
           </View>
         </View>
 
         {/* BAR URUTAN */}
         <View style={styles.sortBar}>
-
-          <View style={styles.activeTaskBadge}>
-            <Text style={styles.activeTaskText}>⏱️ {filteredTasks.length} Tugas</Text>
+          <View
+            style={[styles.activeTaskBadge, { flexDirection: "row", alignItems: "center" }]}
+          >
+            <Ionicons name="time-outline" size={13} color="#1D4ED8" style={{ marginRight: 4 }} />
+            <Text style={styles.activeTaskText}>{filteredTasks.length} Tugas</Text>
           </View>
         </View>
 
@@ -264,8 +262,6 @@ export default function DaftarTugasKelasScreen({
               {!!pembuat && <Text style={styles.taskCreatorText}>Dicatat oleh {pembuat}</Text>}
 
               <View style={styles.taskFooterRow}>
-
-
                 <TouchableOpacity
                   style={[styles.statusPillBtn, isDone ? styles.statusPillDone : styles.statusPillPending]}
                   onPress={() => onToggleTask(task.id)}

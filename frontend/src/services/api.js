@@ -27,6 +27,13 @@ export function getBaseUrl() {
     return customBaseUrl;
   }
 
+  // Alamat backend dari file .env / eas.json (EXPO_PUBLIC_API_URL).
+  // Wajib diisi untuk APK karena tidak ada hostUri.
+  const envUrl = process.env.EXPO_PUBLIC_API_URL;
+  if (envUrl && Platform.OS !== "web") {
+    return envUrl.replace(/\/+$/, "");
+  }
+
   // 1. Web Browser
   if (Platform.OS === "web") {
     if (
@@ -94,6 +101,25 @@ export async function fetchWithTimeout(
     throw error;
   }
 }
+
+// Helper fetch JSON generik: apiFetchJson("/path", { method, body })
+export async function apiFetchJson(path, { method = "GET", body, headers } = {}) {
+  const response = await fetchWithTimeout(`${getBaseUrl()}${path}`, {
+    method,
+    headers: { "Content-Type": "application/json", ...(headers || {}) },
+    body: body !== undefined ? JSON.stringify(body) : undefined,
+  });
+  let data = {};
+  try {
+    data = await response.json();
+  } catch {}
+  if (!response.ok) {
+    throw new Error(data?.pesan || "Request gagal");
+  }
+  return data;
+}
+
+
 
 // Membaca JSON dengan aman: tidak error jika respons kosong / bukan JSON
 async function parseJson(response) {
@@ -575,6 +601,28 @@ export async function fetchTaskStats(userId) {
 
   if (!response.ok) {
     throw new Error(data.pesan || "Gagal mengambil statistik tugas");
+  }
+
+  return data;
+}
+
+export async function fetchOpsiTugas(kelasId, userId, excludeTaskId) {
+  const baseUrl = getBaseUrl();
+
+  if (!kelasId || !userId) {
+    throw new Error("Data kelas atau sesi login tidak ditemukan.");
+  }
+
+  const params = new URLSearchParams({ userId: String(userId) });
+  if (excludeTaskId) params.append("excludeTaskId", String(excludeTaskId));
+
+  const response = await fetchWithTimeout(
+    `${baseUrl}/tasks/opsi/${encodeURIComponent(kelasId)}?${params.toString()}`
+  );
+  const data = await parseJson(response);
+
+  if (!response.ok) {
+    throw new Error(data.pesan || "Gagal mengambil pilihan dosen dan pertemuan");
   }
 
   return data;
