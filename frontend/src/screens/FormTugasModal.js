@@ -1,4 +1,4 @@
-import React, { useState, useCallback } from "react";
+import React, { useState } from "react";
 import {
   View,
   Text,
@@ -12,12 +12,19 @@ import {
   KeyboardAvoidingView,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import DateTimePicker, { DateTimePickerAndroid } from "@react-native-community/datetimepicker";
+import DateTimePicker, {
+  DateTimePickerAndroid,
+} from "@react-native-community/datetimepicker";
 import { Ionicons } from "@expo/vector-icons";
 import ScreenHeader from "../components/BackButton";
-import PilihanDosenPertemuan from "../components/PilihanDosenPertemuan";
-import { createTask, updateTask, fetchOpsiTugas } from "../services/api";
-import { pick, parsePoin, getTaskDeadlineDate, formatTanggal, formatJam } from "../utils/deadline";
+import { createTask, updateTask } from "../services/api";
+import {
+  pick,
+  parsePoin,
+  getTaskDeadlineDate,
+  formatTanggal,
+  formatJam,
+} from "../utils/deadline";
 
 function defaultDeadline() {
   const d = new Date();
@@ -26,7 +33,13 @@ function defaultDeadline() {
   return d;
 }
 
-export default function FormTugasScreen({ task, kelas, currentUser, onBack, onTaskSaved }) {
+export default function FormTugasScreen({
+  task,
+  kelas,
+  currentUser,
+  onBack,
+  onTaskSaved,
+}) {
   const isEditing = Boolean(task?.id);
   const deadlineAwal = getTaskDeadlineDate(task);
 
@@ -35,39 +48,25 @@ export default function FormTugasScreen({ task, kelas, currentUser, onBack, onTa
     task?.subject && task.subject !== "-" ? task.subject : namaKelasTerkunci;
 
   const [judulTugas, setJudulTugas] = useState(
-    task?.title && task.title !== "-" ? task.title : ""
+    task?.title && task.title !== "-" ? task.title : "",
   );
   const [selectedMatkul, setSelectedMatkul] = useState(matkulDefault);
 
-  // Dosen dan pertemuan dipilih dari dropdown (bukan diketik).
-  // Saat edit, nilai awal diambil dari data tugas.
-  const [pilihan, setPilihan] = useState(() => {
-    const dosenId = pick(task, "dosenId", "dosen_id", "DOSEN_ID") || null;
-    const pertemuanAwal = Number(pick(task, "pertemuan", "PERTEMUAN"));
-    return {
-      dosenId,
-      dosenNama: dosenId ? pick(task, "dosen", "DOSEN") || "" : "",
-      pertemuan: Number.isInteger(pertemuanAwal) && pertemuanAwal > 0 ? pertemuanAwal : null,
-    };
-  });
-
-  // Harus stabil (useCallback) supaya dropdown tidak memuat ulang terus-menerus
-  const fetchOpsi = useCallback(
-    (kelasId, taskId) => fetchOpsiTugas(kelasId, currentUser?.userId, taskId),
-    [currentUser?.userId]
-  );
+  
 
   const [deadline, setDeadline] = useState(deadlineAwal || defaultDeadline());
   const [deadlineTouched, setDeadlineTouched] = useState(false);
   const [deskripsi, setDeskripsi] = useState(
-    pick(task, "description", "deskripsi", "DESKRIPSI") || ""
+    pick(task, "description", "deskripsi", "DESKRIPSI") || "",
   );
   const [poinKunci, setPoinKunci] = useState(() => {
-    const p = parsePoin(pick(task, "poinKunci", "poin_kunci", "POIN_KUNCI_LIST", "POIN_KUNCI"));
+    const p = parsePoin(
+      pick(task, "poinKunci", "poin_kunci", "POIN_KUNCI_LIST", "POIN_KUNCI"),
+    );
     return p.length ? p : [""];
   });
   const [link, setLink] = useState(
-    pick(task, "linkPengumpulan", "link_pengumpulan", "LINK_PENGUMPULAN") || ""
+    pick(task, "linkPengumpulan", "link_pengumpulan", "LINK_PENGUMPULAN") || "",
   );
   const [loading, setLoading] = useState(false);
 
@@ -75,7 +74,12 @@ export default function FormTugasScreen({ task, kelas, currentUser, onBack, onTa
   const applyPicked = (mode, picked) => {
     setDeadline((prev) => {
       const n = new Date(prev);
-      if (mode === "date") n.setFullYear(picked.getFullYear(), picked.getMonth(), picked.getDate());
+      if (mode === "date")
+        n.setFullYear(
+          picked.getFullYear(),
+          picked.getMonth(),
+          picked.getDate(),
+        );
       else n.setHours(picked.getHours(), picked.getMinutes(), 0, 0);
       return n;
     });
@@ -95,10 +99,14 @@ export default function FormTugasScreen({ task, kelas, currentUser, onBack, onTa
   };
 
   // ---------- Poin kunci dinamis ----------
-  const ubahPoin = (i, val) => setPoinKunci((arr) => arr.map((p, idx) => (idx === i ? val : p)));
-  const tambahPoin = () => setPoinKunci((arr) => (arr.length >= 10 ? arr : [...arr, ""]));
+  const ubahPoin = (i, val) =>
+    setPoinKunci((arr) => arr.map((p, idx) => (idx === i ? val : p)));
+  const tambahPoin = () =>
+    setPoinKunci((arr) => (arr.length >= 10 ? arr : [...arr, ""]));
   const hapusPoin = (i) =>
-    setPoinKunci((arr) => (arr.length === 1 ? [""] : arr.filter((_, idx) => idx !== i)));
+    setPoinKunci((arr) =>
+      arr.length === 1 ? [""] : arr.filter((_, idx) => idx !== i),
+    );
 
   const handleSimpanTugas = async () => {
     if (!judulTugas.trim() || !selectedMatkul.trim()) {
@@ -106,17 +114,23 @@ export default function FormTugasScreen({ task, kelas, currentUser, onBack, onTa
       return;
     }
     if (!isEditing && deadline.getTime() < Date.now()) {
-      Alert.alert("Perhatian", "Deadline tidak boleh di waktu yang sudah lewat.");
+      Alert.alert(
+        "Perhatian",
+        "Deadline tidak boleh di waktu yang sudah lewat.",
+      );
       return;
     }
     if (!kelas?.kelas_id || kelas.kelas_id === "default") {
-      Alert.alert("Kelas Tidak Ditemukan", "Pilih kelas terlebih dahulu sebelum menambah tugas.");
+      Alert.alert(
+        "Kelas Tidak Ditemukan",
+        "Pilih kelas terlebih dahulu sebelum menambah tugas.",
+      );
       return;
     }
     if (!kelas.isPjmk) {
       Alert.alert(
         "Tidak Diizinkan",
-        `Anda bukan PJMK di kelas "${namaKelasTerkunci}". Hanya PJMK kelas ini yang dapat menambah atau mengubah tugas.`
+        `Anda bukan PJMK di kelas "${namaKelasTerkunci}". Hanya PJMK kelas ini yang dapat menambah atau mengubah tugas.`,
       );
       return;
     }
@@ -125,21 +139,11 @@ export default function FormTugasScreen({ task, kelas, currentUser, onBack, onTa
       return;
     }
 
-    // Tambah tugas: dosen dan pertemuan wajib.
-    // Edit tugas: boleh dikosongkan keduanya (data lama dipertahankan), tapi tidak boleh terisi setengah.
-    const adaDosen = Boolean(pilihan.dosenId);
-    const adaPertemuan = Boolean(pilihan.pertemuan);
-    if (!isEditing && (!adaDosen || !adaPertemuan)) {
-      Alert.alert("Perhatian", "Dosen pengampu dan pertemuan wajib dipilih.");
-      return;
-    }
-    if (isEditing && adaDosen !== adaPertemuan) {
-      Alert.alert("Perhatian", "Pilih dosen pengampu dan pertemuan secara lengkap.");
-      return;
-    }
+    
 
     let linkBersih = link.trim();
-    if (linkBersih && !/^https?:\/\//i.test(linkBersih)) linkBersih = `https://${linkBersih}`;
+    if (linkBersih && !/^https?:\/\//i.test(linkBersih))
+      linkBersih = `https://${linkBersih}`;
 
     setLoading(true);
     try {
@@ -155,30 +159,31 @@ export default function FormTugasScreen({ task, kelas, currentUser, onBack, onTa
         link_pengumpulan: linkBersih,
       };
 
-      // Kirim id dosen dan nomor pertemuan; teks DOSEN dan MODUL diisi otomatis oleh server
-      if (adaDosen && adaPertemuan) {
-        payload.dosen_id = pilihan.dosenId;
-        payload.pertemuan = pilihan.pertemuan;
-      }
+      
 
       if (!isEditing || deadlineTouched || deadlineAwal) {
         payload.deadline = deadline.toISOString();
       }
 
-      const res = isEditing ? await updateTask(task.id, payload) : await createTask(payload);
+      const res = isEditing
+        ? await updateTask(task.id, payload)
+        : await createTask(payload);
 
       Alert.alert(
         isEditing ? "Perubahan Disimpan" : "Tugas Berhasil Disimpan",
         isEditing
           ? "Data tugas telah berhasil diperbarui."
-          : "Tugas telah tersimpan dan dapat dilihat oleh seluruh anggota kelas."
+          : "Tugas telah tersimpan dan dapat dilihat oleh seluruh anggota kelas.",
       );
 
       if (onTaskSaved) await onTaskSaved(res);
       if (onBack) onBack();
     } catch (e) {
       // Pesan dari server (mis. batas 2 mata kuliah per dosen) tampil apa adanya
-      Alert.alert("Gagal Menyimpan Tugas", e?.message || "Tidak dapat terhubung ke server.");
+      Alert.alert(
+        "Gagal Menyimpan Tugas",
+        e?.message || "Tidak dapat terhubung ke server.",
+      );
     } finally {
       setLoading(false);
     }
@@ -213,12 +218,19 @@ export default function FormTugasScreen({ task, kelas, currentUser, onBack, onTa
             </View>
           </Field>
 
-          <Field label="Mata Kuliah *" badge={namaKelasTerkunci ? "Terkunci ke Kelas" : " "}>
+          <Field
+            label="Mata Kuliah *"
+            badge={namaKelasTerkunci ? "Terkunci ke Kelas" : " "}
+          >
             {namaKelasTerkunci ? (
               <View style={[styles.inputBox, styles.inputBoxLocked]}>
-                <Text style={styles.lockedMatkulText}>{selectedMatkul || namaKelasTerkunci}</Text>
+                <Text style={styles.lockedMatkulText}>
+                  {selectedMatkul || namaKelasTerkunci}
+                </Text>
                 <View style={styles.lockedBadge}>
-                  <Text style={styles.lockedBadgeText}>Mata Kuliah Kelas Ini</Text>
+                  <Text style={styles.lockedBadgeText}>
+                    Mata Kuliah Kelas Ini
+                  </Text>
                 </View>
               </View>
             ) : (
@@ -260,7 +272,9 @@ export default function FormTugasScreen({ task, kelas, currentUser, onBack, onTa
                       color="#0047BA"
                       style={{ marginRight: 6 }}
                     />
-                    <Text style={styles.pickerText}>{formatTanggal(deadline)}</Text>
+                    <Text style={styles.pickerText}>
+                      {formatTanggal(deadline)}
+                    </Text>
                   </TouchableOpacity>
                 )}
               </View>
@@ -296,14 +310,7 @@ export default function FormTugasScreen({ task, kelas, currentUser, onBack, onTa
             </View>
           </Field>
 
-          {/* Dropdown Dosen Pengampu dan Modul / Pertemuan */}
-          <PilihanDosenPertemuan
-            kelasId={kelas?.kelas_id}
-            taskId={isEditing ? String(task.id) : undefined}
-            value={pilihan}
-            onChange={setPilihan}
-            fetchOpsi={fetchOpsi}
-          />
+          
 
           <Field label="Deskripsi & Petunjuk Pengerjaan" badge="Opsional">
             <View style={[styles.inputBox, styles.textAreaBox]}>
@@ -347,7 +354,12 @@ export default function FormTugasScreen({ task, kelas, currentUser, onBack, onTa
 
           <Field label="Tautan Pengumpulan" badge="Opsional">
             <View style={styles.inputBox}>
-              <Ionicons name="link-outline" size={16} color="#64748B" style={{ marginRight: 6 }} />
+              <Ionicons
+                name="link-outline"
+                size={16}
+                color="#64748B"
+                style={{ marginRight: 6 }}
+              />
               <TextInput
                 style={styles.textInput}
                 placeholder="Contoh: classroom.google.com/..."
@@ -437,7 +449,12 @@ const styles = StyleSheet.create({
     borderColor: "#BFDBFE",
     justifyContent: "space-between",
   },
-  lockedMatkulText: { fontSize: 13, fontWeight: "700", color: "#1E40AF", flex: 1 },
+  lockedMatkulText: {
+    fontSize: 13,
+    fontWeight: "700",
+    color: "#1E40AF",
+    flex: 1,
+  },
   lockedBadge: {
     backgroundColor: "#DBEAFE",
     paddingVertical: 3,
@@ -448,7 +465,12 @@ const styles = StyleSheet.create({
   textInput: { flex: 1, fontSize: 13, color: "#102A36" },
   timeRow: { flexDirection: "row", gap: 10, marginBottom: 6 },
   timeCol: { flex: 1 },
-  subFieldLabel: { fontSize: 11, color: "#64748B", fontWeight: "600", marginBottom: 4 },
+  subFieldLabel: {
+    fontSize: 11,
+    color: "#64748B",
+    fontWeight: "600",
+    marginBottom: 4,
+  },
   pickerBtn: {
     flexDirection: "row",
     alignItems: "center",

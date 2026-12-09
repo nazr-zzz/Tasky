@@ -606,27 +606,7 @@ export async function fetchTaskStats(userId) {
   return data;
 }
 
-export async function fetchOpsiTugas(kelasId, userId, excludeTaskId) {
-  const baseUrl = getBaseUrl();
 
-  if (!kelasId || !userId) {
-    throw new Error("Data kelas atau sesi login tidak ditemukan.");
-  }
-
-  const params = new URLSearchParams({ userId: String(userId) });
-  if (excludeTaskId) params.append("excludeTaskId", String(excludeTaskId));
-
-  const response = await fetchWithTimeout(
-    `${baseUrl}/tasks/opsi/${encodeURIComponent(kelasId)}?${params.toString()}`
-  );
-  const data = await parseJson(response);
-
-  if (!response.ok) {
-    throw new Error(data.pesan || "Gagal mengambil pilihan dosen dan pertemuan");
-  }
-
-  return data;
-}
 
 /**
  * Tambah tugas (hanya PJMK).
