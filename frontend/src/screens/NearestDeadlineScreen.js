@@ -154,7 +154,7 @@ export default function NearestDeadlineModal({
                   <View style={styles.subjectPill}>
                     <Text style={styles.subjectPillText}>{task.subject || "Umum"}</Text>
                   </View>
-                  <Text style={styles.dosenText}>{task.dosen || "Dosen Pengampu"}</Text>
+                  
                 </View>
 
                 <Text style={styles.taskTitle}>{task.title}</Text>

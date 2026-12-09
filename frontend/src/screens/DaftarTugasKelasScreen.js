@@ -188,7 +188,7 @@ export default function DaftarTugasKelasScreen({
         </View>
 
         {/* FILTER MATKUL */}
-        <ScrollView
+        {/* <ScrollView
           horizontal
           showsHorizontalScrollIndicator={false}
           contentContainerStyle={styles.matkulScroll}
@@ -206,7 +206,7 @@ export default function DaftarTugasKelasScreen({
               </Text>
             </TouchableOpacity>
           ))}
-        </ScrollView>
+        </ScrollView> */}
 
         <View style={styles.penugasanHeader}>
           <Text style={styles.penugasanTitle}>Daftar Penugasan</Text>
@@ -234,11 +234,11 @@ export default function DaftarTugasKelasScreen({
               activeOpacity={0.9}
             >
               <View style={styles.taskTopRow}>
-                <View style={[styles.courseBadge, { backgroundColor: warna.bg }]}>
+                {/* <View style={[styles.courseBadge, { backgroundColor: warna.bg }]}>
                   <Text style={[styles.courseBadgeText, { color: warna.fg }]} numberOfLines={1}>
                     ● {task.subject}
                   </Text>
-                </View>
+                </View> */}
                 <Text
                   style={[
                     styles.deadlineToText,

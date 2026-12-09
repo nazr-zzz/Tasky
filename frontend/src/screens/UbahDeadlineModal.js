@@ -121,13 +121,7 @@ export default function UbahDeadlineModal({
             {currentTask.subject} • {currentTask.title}
           </Text>
 
-          {/* NOTICE BLUE BOX */}
-          <View style={styles.noticeBox}>
-            <Text style={styles.noticeText}>
-              Perubahan deadline ini akan otomatis mengirimkan notifikasi dan
-              memperbarui jadwal seluruh anggota kelas.
-            </Text>
-          </View>
+
 
           {/* DEADLINE SAAT INI */}
           <View style={styles.currentDueBox}>
@@ -136,12 +130,12 @@ export default function UbahDeadlineModal({
           </View>
 
           {/* PILIH TANGGAL & WAKTU (INTERAKTIF TIMESTAMP PICKER) */}
-          <View style={styles.fieldHeaderRow}>
+          {/* <View style={styles.fieldHeaderRow}>
             <Text style={styles.fieldLabel}>Tanggal & Batas Waktu Baru</Text>
             <TouchableOpacity onPress={handleQuickExtend} activeOpacity={0.7}>
               <Text style={styles.quickExtendLink}>+5 Hari Perpanjangan</Text>
             </TouchableOpacity>
-          </View>
+          </View> */}
 
           <View style={styles.pickersRow}>
             {/* TANGGAL PICKER */}

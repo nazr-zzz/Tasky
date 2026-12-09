@@ -128,7 +128,7 @@ export default function GabungKelasScreen({
           </View>
 
           {/* REVISI 1: FORM PENGISIAN SEMESTER (SEMESTER 1 KE ATAS) */}
-          <Text style={[styles.inputLabel, { marginTop: 14 }]}>
+          {/* <Text style={[styles.inputLabel, { marginTop: 14 }]}>
             SEMESTER ANDA (SEMESTER 1 KE ATAS)
           </Text>
           <View style={styles.inputBox}>
@@ -140,10 +140,10 @@ export default function GabungKelasScreen({
               onChangeText={(t) => setSemester(t.replace(/[^0-9]/g, "").slice(0, 2))}
               keyboardType="number-pad"
             />
-          </View>
+          </View> */}
 
           {/* Quick chip semester 1 - 8 */}
-          <View style={styles.semesterChipsRow}>
+          {/* <View style={styles.semesterChipsRow}>
             {[1, 2, 3, 4, 5, 6, 7, 8].map((s) => (
               <TouchableOpacity
                 key={s}
@@ -164,7 +164,7 @@ export default function GabungKelasScreen({
                 </Text>
               </TouchableOpacity>
             ))}
-          </View>
+          </View> */}
 
           <TouchableOpacity
             style={[

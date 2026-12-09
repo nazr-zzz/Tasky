@@ -521,7 +521,7 @@ export default function Dashboard() {
     try {
       const conn = await checkServerConnection();
       if (conn.ok) {
-        setServerStatus(`Online - Terhubung ke Server (${conn.url})`);
+        setServerStatus(`Terhubung ke Server (${conn.url})`);
       } else {
         setServerStatus(`Server tidak terjangkau (${conn.url})`);
       }
